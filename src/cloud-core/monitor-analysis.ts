@@ -19,10 +19,12 @@ export function analyzeMetric(indicator: string, data: any, start: Date, end: Da
   // Align the expected grid to the observed points instead of the query edges: Tencent Cloud day points use a
   // UTC+8 calendar day, so a UTC-midnight grid would mark every bucket missing for long-range queries.
   // The phase comes from the first two consecutive points in the window; isolated points never define it.
+  // The grid then extends back to the first slot at or after the query start, so leading gaps are reported too.
   const observed = [...actual].filter(t => t >= start.getTime() && t < end.getTime()).sort((x, y) => x - y)
   const phase = observed.find((t, i) => i > 0 && t - observed[i - 1] === step)
-  for (let t = phase === undefined ? Math.ceil(start.getTime() / step) * step : phase; t <= last; t += step) {
-    if (t < start.getTime()) continue
+  const anchor = phase ?? Math.ceil(start.getTime() / step) * step
+  const first = anchor - Math.floor((anchor - start.getTime()) / step) * step
+  for (let t = first; t <= last; t += step) {
     if (actual.has(t)) continue
     const previous = missingPeriods.at(-1)
     if (previous && Date.parse(previous.end) + step === t) { previous.end = new Date(t).toISOString(); previous.points++ }

@@ -39,7 +39,7 @@ function stripPlatform(text) {
   return result.join('\n')
 }
 function checkPublic(text, path) {
-  if (/git\.woa\.com|\.woa\.com|mcp_oauth_client|连接卡|platform:non-dsh/i.test(text)) throw new Error(`公开内容包含内部或其他平台信息: ${path}`)
+  if (/git\.woa\.com|\.woa\.com|lighthouse-workbuddy-expert-plugin|WorkBuddy|mcp_oauth_client|连接卡|platform:non-dsh/i.test(text)) throw new Error(`公开内容包含内部或其他平台信息: ${path}`)
   if (/-----BEGIN [\w ]*PRIVATE KEY-----|(?:SecretId|SecretKey|access_token|refresh_token)\s*[:=]\s*["']?[A-Za-z0-9_+/=-]{20,}/i.test(text)) throw new Error(`公开内容疑似含凭据: ${path}`)
 }
 function adapt(text, names, profile) {

@@ -1,17 +1,17 @@
-import { createBridgeBackend } from '../../api/bridge.js'
-import type { BridgeConfig, LighthouseApi, InstanceSummary } from '../../api/types.js'
+import { createOAuthClient, type OAuthClient } from '../../api/oauth.js'
+import type { PluginConfig, LighthouseApi, InstanceSummary } from '../../api/types.js'
 import { OAuthCredentialProvider, type CredentialProvider } from '../../cloud-core/credentials.js'
 import { capabilities, CloudRuntime } from '../../cloud-core/runtime.js'
 
-export function createSdkBackend(config: BridgeConfig, dependencies?: {
+export function createSdkBackend(config: PluginConfig, dependencies?: {
   runtime?: Pick<CloudRuntime, 'call'>
-  auth?: LighthouseApi
+  auth?: Pick<OAuthClient, 'getAuthStatus' | 'startAuthFlow' | 'pollAuthFlow' | 'revokeAuth'>
   credentials?: CredentialProvider
   readonly?: boolean
 }): LighthouseApi {
-  const bridge = createBridgeBackend(config)
-  const auth = dependencies?.auth ?? bridge
-  const credentials = new OAuthCredentialProvider(() => bridge.exchangeCredentials())
+  const oauth = createOAuthClient(config)
+  const auth = dependencies?.auth ?? oauth
+  const credentials = new OAuthCredentialProvider(() => oauth.exchangeCredentials())
   const runtime = dependencies?.runtime ?? new CloudRuntime({ credentials: dependencies?.credentials ?? credentials,
     region: config.region, timeoutMs: config.timeoutMs, readonly: dependencies?.readonly ?? false })
   return {

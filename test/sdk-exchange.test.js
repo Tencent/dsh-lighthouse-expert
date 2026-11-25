@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createBridgeBackend } from '../lib/api/bridge.js'
+import { createOAuthClient } from '../lib/api/oauth.js'
 test('OAuth exchange refreshes once on 401 and sends no cloud request through MCP', async () => {
   const home = await mkdtemp(join(tmpdir(),'pilot-oauth-'))
   await mkdir(join(home,'lighthouse-expert'))
@@ -18,7 +18,7 @@ test('OAuth exchange refreshes once on 401 and sends no cloud request through MC
     return {status:200,json:async()=>({secretId:'id',secretKey:'key',token:'session',expiresAt:Date.now()+600000})}
   }
   try {
-    const value = await createBridgeBackend({apiBase:'https://example.com',timeoutMs:1000,region:'ap-guangzhou'}).exchangeCredentials()
+    const value = await createOAuthClient({apiBase:'https://example.com',timeoutMs:1000,region:'ap-guangzhou'}).exchangeCredentials()
     assert.equal(value.secretId,'id')
     assert.equal(paths.length,3)
     assert.ok(paths[0][0].endsWith('/cloud/credentials/exchange'))

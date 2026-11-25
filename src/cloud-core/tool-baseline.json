@@ -1,6 +1,5 @@
 {
-  "sourceCommit": "9e565191a8f8949e13ef6ff535d54bd2c8da1569",
-  "scope": "Lighthouse ToolLoader (filtered Lighthouse APIs + domain APIs + explicitly registered custom tools)",
+  "scope": "Fixed Lighthouse tools that must stay registered",
   "tools": [
     {
       "name": "modify_firewall_template",
@@ -208,47 +207,38 @@
     },
     {
       "name": "self_test",
-      "source": "src/tools/lighthouse/diagnosticReports.ts",
       "kind": "custom"
     },
     {
       "name": "get_monitor_data",
-      "source": "src/tools/lighthouse/getMonitorData.ts",
       "kind": "custom"
     },
     {
       "name": "describe_all_applications",
-      "source": "src/tools/lighthouse/describeAllPublicBlueprints.ts",
       "kind": "custom"
     },
     {
       "name": "set_alerting_strategy",
-      "source": "src/tools/lighthouse/setAlertingStrategy.ts",
       "kind": "custom"
     },
     {
       "name": "create_DNS_record",
-      "source": "src/tools/lighthouse/createDNSRecord.ts",
       "kind": "custom"
     },
     {
       "name": "deploy_status",
-      "source": "src/tools/lighthouse/deployStatus.ts",
       "kind": "custom"
     },
     {
       "name": "describe_instance_login_url",
-      "source": "src/tools/lighthouse/describeInstanceLoginUrl.ts",
       "kind": "custom"
     },
     {
       "name": "execute_command",
-      "source": "src/tools/tat/executeCommand.ts",
       "kind": "custom"
     },
     {
       "name": "describe_command_tasks",
-      "source": "src/tools/tat/describeCommandTasks.ts",
       "kind": "custom"
     }
   ]

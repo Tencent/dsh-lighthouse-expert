@@ -75,7 +75,7 @@ test('auth/routing injection and invalid parameters are denied before transport'
 test('sdk registers discovery and generic calls',async()=>{
  const ctx=new Context();ctx.provide('systemPrompt');const sections=[]
  ctx.set('systemPrompt',{section(s){sections.push(s)},register(){},add(){},tools(){}});ctx.plugin(ToolsService)
- const fork=ctx.plugin(plugin,{backend:'sdk',apiBase:'https://example.invalid',timeoutMs:500,region:'ap-guangzhou',readonly:true})
+ const fork=ctx.plugin(plugin,{apiBase:'https://example.invalid',timeoutMs:500,region:'ap-guangzhou',readonly:true})
  await new Promise(r=>setImmediate(r))
  for(const name of ['lighthouse_infra_search_apis','lighthouse_infra_describe_api',INFRA_READ,INFRA_CALL])assert.ok(ctx.tools.get(name))
  assert.ok(sections.some(s=>s.name==='tool:lighthouse-sdk'&&/Only the existing panel OAuth/.test(s.text)))

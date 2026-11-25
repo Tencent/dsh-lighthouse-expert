@@ -9,8 +9,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import Schema from '@deepseek-ai/schemastery'
-import { createBridgeBackend } from './api/bridge.js'
-import { createMockBackend } from './api/mock.js'
+import { createOAuthClient } from './api/oauth.js'
 import { createSdkBackend } from './adapters/dsh/sdk-backend.js'
 import { registerDynamicInfra } from './adapters/dsh/dynamic-infra.js'
 import { OAuthCredentialProvider } from './cloud-core/credentials.js'
@@ -26,7 +25,6 @@ export const name = 'lighthouse-expert'
 export const inject = ['tools']
 
 export interface Config {
-  backend: 'mock' | 'bridge' | 'sdk'
   readonly?: boolean
   apiBase: string
   timeoutMs: number
@@ -35,16 +33,13 @@ export interface Config {
 
 export const Config: Schema<Config> = Schema.object({
   readonly: Schema.boolean().default(false),
-  backend: Schema.union(['mock', 'bridge', 'sdk'] as const)
-    .default('sdk')
-    .description('后端实现：sdk=现有 OAuth 授权、本地 SDK 执行（默认）；bridge=显式 MCP 回退；mock=内置演示数据（开发调试用）'),
   apiBase: Schema.string()
     .default('https://lightai.cloud.tencent.com')
-    .description('bridge 模式的后端地址（Lighthouse Agent 云端服务）'),
+    .description('OAuth 授权与临时云凭据服务地址'),
   timeoutMs: Schema.number().default(20000).description('请求超时（毫秒）'),
   region: Schema.string()
     .default('ap-guangzhou')
-    .description('腾讯云地域（云端 MCP 工具必填参数），如 ap-guangzhou / ap-beijing / ap-shanghai'),
+    .description('默认腾讯云地域，如 ap-guangzhou / ap-beijing / ap-shanghai'),
 })
 
 /** Names the approval card must not echo back (API callers already redact their own tool output). */
@@ -57,7 +52,7 @@ function redactArgs(value: unknown, depth = 0): unknown {
 }
 
 /**
- * Cloud write policy shared by every backend: read-only profiles deny writes locally,
+ * Cloud write policy: read-only profiles deny writes locally,
  * and other profiles ask the host for approval with the real target (region, instances, arguments).
  */
 function installWritePolicy(ctx: Context, config: Config, writes: Set<string>): void {
@@ -77,55 +72,31 @@ function installWritePolicy(ctx: Context, config: Config, writes: Set<string>): 
   })
 }
 
-/**
- * Bridge tools are classified by the cloud tool list (fetched once tools are authorized). A read-only profile
- * refuses every cloud tool until that list has loaded, so an unclassified write can never slip through.
- */
-function watchCloudTools(ctx: Context, api: LighthouseApi, config: Config, writes: Set<string>): void {
-  let classified = false
-  const load = () => { void api.listCloudTools().then(tools => {
-    for (const t of tools) if (t.interactionType === 'accept') writes.add(`lighthouse_${t.name}`)
-    classified = true
-  }, () => undefined) }
-  if (config.readonly) ctx.on('tools/pre-execute', async (exec, next) => {
-    if (exec.name.startsWith('lighthouse_') && !classified) { load(); return { kind: 'deny', reason: 'This account is read-only; cloud tools are refused until their write classification has loaded.' } as any }
-    return next()
-  })
-  load()
-}
-
 export function apply(ctx: Context, config: Config): void {
-  const auth = createBridgeBackend(config)
+  const auth = createOAuthClient(config)
   const credentials = new OAuthCredentialProvider(() => auth.exchangeCredentials())
-  const api: LighthouseApi = config.backend === 'sdk' ? createSdkBackend(config, { auth, credentials, readonly: config.readonly })
-    : config.backend === 'bridge' ? auth : createMockBackend()
-  if (config.backend === 'sdk') registerDynamicInfra(ctx, { credentials, region: config.region,
+  const api: LighthouseApi = createSdkBackend(config, { auth, credentials, readonly: config.readonly })
+  registerDynamicInfra(ctx, { credentials, region: config.region,
     readonly: config.readonly ?? false, timeoutMs: config.timeoutMs, authStatus: () => auth.getAuthStatus() })
   registerUpdateCheck(ctx)
-  if (config.backend !== 'mock') {
-    const writes = new Set(config.backend === 'sdk' ? capabilities.filter(c => c.risk !== 'read').map(c => `lighthouse_${c.name}`) : [])
-    if (config.backend === 'bridge') watchCloudTools(ctx, api, config, writes)
-    installWritePolicy(ctx, config, writes)
-  }
-  if (config.backend === 'sdk') {
-    ctx.inject(['systemPrompt'], c => {
-      const prompt = (c as any).systemPrompt
-      prompt.section({ name: 'tool:lighthouse-sdk', order: 220, text: 'SDK mode: use only registered lighthouse_* tools and their actual schemas. Do not use cloud CLIs or bash to bypass approval. Tool results are structured JSON; paginate using TotalCount, Offset and Limit, not Markdown row counts. lighthouse_list_instances covers only the configured or explicit region, not the whole account. Enumerate describe_regions before claiming account-wide coverage. Missing tools are unsupported; never invent a tool. Monitoring returns raw datapoints without unit conversion. After a command is submitted, follow InvocationId with describe_command_tasks instead of resubmitting. Only the existing panel OAuth supplies credentials. Dynamic API tools use the same OAuth; cloud permission denial is final and is reported as-is. Use lighthouse_check_update when asked to check plugin updates; checking never installs.' })
-    })
-  }
-  /** 动态注册云端全部工具（幂等）；启动时试一次（已有 token 场景），授权成功后回调再触发 */
+  installWritePolicy(ctx, config, new Set(capabilities.filter(c => c.risk !== 'read').map(c => `lighthouse_${c.name}`)))
+  ctx.inject(['systemPrompt'], c => {
+    const prompt = (c as any).systemPrompt
+    prompt.section({ name: 'tool:lighthouse-sdk', order: 220, text: 'SDK mode: use only registered lighthouse_* tools and their actual schemas. Do not use cloud CLIs or bash to bypass approval. Tool results are structured JSON; paginate using TotalCount, Offset and Limit, not Markdown row counts. lighthouse_list_instances covers only the configured or explicit region, not the whole account. Enumerate describe_regions before claiming account-wide coverage. Missing tools are unsupported; never invent a tool. Monitoring returns raw datapoints without unit conversion. After a command is submitted, follow InvocationId with describe_command_tasks instead of resubmitting. Only the existing panel OAuth supplies credentials. Dynamic API tools use the same OAuth; cloud permission denial is final and is reported as-is. Use lighthouse_check_update when asked to check plugin updates; checking never installs.' })
+  })
+  /** 注册全部固定工具（幂等） */
   const ensureCloudTools = ensureCloudToolsRegistered(ctx, api, config)
   void ensureCloudTools()
 
-  // ---- 精修工具 A：实例列表（多地域并行，内置 Region 处理）----
+  // ---- 精修工具 A：实例列表（配置地域或指定地域）----
   ctx.tools.register(defineTool({
     name: 'lighthouse_list_instances',
     description:
-      config.backend === 'sdk' ? "List Tencent Cloud Lighthouse instances in the configured or explicitly specified region. Pass region when the user names one. This does not cover the whole account; preserve the returned coverage note. Query data does not prove that a browser card rendered; provide a readable list or pagination when requested. If unauthorized, direct the user to the Lighthouse plugin panel." : "List the user's Tencent Cloud Lighthouse (轻量应用服务器) instances: name, public IP, state, zone and specs. ALWAYS call this when the user asks about their cloud servers (我的服务器 / 实例列表 / 哪些在跑 / 机器状态). By default it queries 6 mainstream regions in parallel (北京/上海/广州/成都/南京/香港); if the user names a specific region (东京/新加坡/硅谷...), pass it as the region parameter. If the result says not authorized, tell the user to open the 🚀体验轻量云插件 panel in the left sidebar.",
+      "List Tencent Cloud Lighthouse instances in the configured or explicitly specified region. Pass region when the user names one. This does not cover the whole account; preserve the returned coverage note. Query data does not prove that a browser card rendered; provide a readable list or pagination when requested. If unauthorized, direct the user to the Lighthouse plugin panel.",
     parameters: {
       region: {
         type: 'string',
-        description: config.backend === 'sdk' ? 'Optional region code. Omit to query only the configured region.' : 'Optional region code (e.g. ap-tokyo / ap-singapore / na-siliconvalley). Omit to query 6 mainstream regions in parallel.',
+        description: 'Optional region code. Omit to query only the configured region.',
       },
     },
     output: {
@@ -150,13 +121,11 @@ export function apply(ctx: Context, config: Config): void {
     },
   }))
 
-  // ---- 精修工具 B：云端能力清单（云侧 MCP tools/list 透出，不触云资源）----
-  // 注：实例重启/停止等具体操作随云端工具动态注册（accept 标记自动走 DSH 审批）；
-  //     当前云端 60 工具中无 reboot_instances（只有 start_instances），已反馈云端补齐。
+  // ---- 精修工具 B：内置能力清单（不触云资源）----
   ctx.tools.register(defineTool({
     name: 'lighthouse_list_cloud_tools',
     description:
-      "List the cloud capabilities (MCP tools) available to the user after Tencent Cloud authorization, e.g. describe_instances / create_firewall_rules / describe_regions. ALWAYS call this when the user asks what cloud operations they can use (云端有哪些能力 / 能做什么 / 支持哪些操作 / 有哪些API). Returns tool names, Chinese display names, descriptions and required params. This only reads the capability list and does NOT touch any cloud resources.",
+      "List the built-in Lighthouse cloud capabilities available after Tencent Cloud authorization, e.g. describe_instances / create_firewall_rules / describe_regions. ALWAYS call this when the user asks what cloud operations they can use (云端有哪些能力 / 能做什么 / 支持哪些操作 / 有哪些API). Returns tool names, Chinese display names, descriptions and required params. This only reads the capability list and does NOT touch any cloud resources.",
     parameters: {},
     output: {
       schema: { type: 'object', additionalProperties: true },
@@ -193,7 +162,7 @@ export function apply(ctx: Context, config: Config): void {
     server.register({
       kind: 'exact',
       path: '/lighthouse',
-      handler: (req, res) => handleLighthouseApi(req, res, api, ensureCloudTools, async () => ({ backend: config.backend, readonly: config.readonly ?? false })),
+      handler: (req, res) => handleLighthouseApi(req, res, api, ensureCloudTools, async () => ({ backend: 'sdk', readonly: config.readonly ?? false })),
     })
   })
 
@@ -294,7 +263,7 @@ function cloneJson(value: unknown) {
   return JSON.parse(JSON.stringify(value))
 }
 
-/** 未授权统一返回引导文案，不执行任何云 API 调用（curated 与动态注册工具共用） */
+/** 未授权统一返回引导文案，不执行任何云 API 调用 */
 const unauthorized = (status: AuthStatus) => ({
   isError: true,
   authStatus: status,
@@ -304,7 +273,7 @@ const unauthorized = (status: AuthStatus) => ({
       : '尚未完成腾讯云授权。请点击左侧「🚀体验轻量云插件」入口，按面板引导完成授权后再试。',
 })
 
-// ---- 动态注册：把云端 MCP 工具全量注册为 lighthouse_{name} ----
+// ---- 固定工具：把内置能力清单全量注册为 lighthouse_{name} ----
 // 风险映射：云端 interactionType=accept → DSH execute 类（用户审批硬拦截），auto → read 类（直调）。
 
 /**
@@ -347,7 +316,7 @@ function translateSchemaNode(def: any, isRequired: boolean): Record<string, any>
   return node
 }
 
-/** 动态注册入口（幂等）：拉 tools/list → 逐个注册为 lighthouse_{name}。curated 已覆盖的工具跳过。 */
+/** 注册入口（幂等）：读取内置能力清单 → 逐个注册为 lighthouse_{name}。 */
 function ensureCloudToolsRegistered(
   ctx: Context,
   api: LighthouseApi,
@@ -360,14 +329,10 @@ function ensureCloudToolsRegistered(
     try {
       tools = await api.listCloudTools()
     } catch {
-      return // 未授权或云端不可达时静默跳过（已有 curated 工具兜底）
+      return
     }
-    const curated = new Set(config.backend === 'sdk' ? [] : ['describe_instances']) // curated list/describe 已覆盖，避免重复
-    const sensitiveNames = new Set<string>() // accept 类工具名（执行前拦截 → 弹审批卡）
     for (const t of tools) {
-      if (curated.has(t.name)) continue
       const isSensitive = t.interactionType === 'accept'
-      if (isSensitive) { sensitiveNames.add(`lighthouse_${t.name}`) }
       ctx.tools.register(defineTool({
         name: `lighthouse_${t.name}`,
         description: `[${t.displayName || t.name}] ${t.description}${isSensitive ? '（此操作需要用户审批确认后才会执行）' : ''}`,
@@ -390,27 +355,15 @@ function ensureCloudToolsRegistered(
           title: `轻量云 · ${t.displayName || t.name}${isError ? '（失败）' : ''}`,
           content: [],
         }),
-        timeoutMs: config.timeoutMs + (isSensitive ? 15000 : 0),
+        // self_test polls a diagnostic report for up to 120s (see CloudRuntime); keep the host timeout above that budget.
+        timeoutMs: t.name === 'self_test' ? Math.max(config.timeoutMs, 120_000) + 5_000 : config.timeoutMs + (isSensitive ? 15000 : 0),
         async execute(args, exec) {
           const auth = await api.getAuthStatus()
           if (auth !== 'authorized') return unauthorized(auth)
           const markdown = await api.callCloudTool(t.name, (args ?? {}) as Record<string, unknown>, exec.signal)
-          return cloneJson(config.backend === 'sdk' ? { markdown, data: JSON.parse(markdown), tool: t.name } : { markdown, tool: t.name })
+          return cloneJson({ markdown, data: JSON.parse(markdown), tool: t.name })
         },
       }))
-    }
-    // accept 类工具的执行前拦截：向 tools/pre-execute 瀑布返回 ask → DSH approval seam 弹审批卡，
-    // 用户确认后才放行（硬审批，不依赖提示词约定）
-    if (sensitiveNames.size && config.backend !== 'sdk') {
-      ctx.on("tools/pre-execute", (exec, next) => {
-        if (exec?.name && sensitiveNames.has(exec.name)) {
-          return {
-            kind: 'ask',
-            reason: `「${exec.name.replace(/^lighthouse_/, '')}」属于需要确认的云端操作，请在审批卡中确认后执行`,
-          } as any
-        }
-        return next()
-      })
     }
     registered = true
   }

@@ -190,7 +190,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       /**
        * 轮询模式授权：
        * 1. POST auth-start 拿 { flowId, authorizeUrl }
-       * 2. authorizeUrl 存在则 window.open 腾讯云登录页（mock 模式为 null 不跳转）
+       * 2. authorizeUrl 存在则 window.open 腾讯云登录页（为 null 时不跳转）
        * 3. 每 2s 轮询 auth-status；authorized 时 host 已存好令牌，面板直接刷新
        */
       async function revokeAuth() {

@@ -1,15 +1,7 @@
 {
   "name": "dsh-lighthouse-expert",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "🚀体验轻量云插件 — Tencent Cloud Lighthouse expert (connector + ops skills) for DeepSeek Harness",
-  "repository": {
-    "type": "git",
-    "url": "git+https://git.woa.com/abeljfliu/dsh-lighthouse-expert-plugin.git"
-  },
-  "bugs": {
-    "url": "https://git.woa.com/abeljfliu/dsh-lighthouse-expert-plugin/issues"
-  },
-  "homepage": "https://git.woa.com/abeljfliu/dsh-lighthouse-expert-plugin#readme",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
@@ -42,7 +34,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/build-api-index.mjs",
+    "build": "node -e \"require('fs').rmSync('lib',{recursive:true,force:true})\" && tsc -p tsconfig.json && node scripts/build-api-index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test 'test/*.test.js'",
     "check": "npm run typecheck && npm run build && node --test 'test/*.test.js'",

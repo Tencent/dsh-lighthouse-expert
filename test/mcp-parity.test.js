@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { CloudRuntime, capabilities } from '../lib/cloud-core/runtime.js'
 import { monitorPeriod, analyzeMetric } from '../lib/cloud-core/monitor-analysis.js'
-const baseline=JSON.parse(readFileSync(new URL('../lib/cloud-core/mcp-baseline.json',import.meta.url),'utf8'))
+const baseline=JSON.parse(readFileSync(new URL('../src/cloud-core/tool-baseline.json',import.meta.url),'utf8'))
 function runtime(transport,readonly=false){return new CloudRuntime({credentials:{resolve:async()=>({secretId:'id',secretKey:'key'})},transport,region:'ap-guangzhou',readonly,timeoutMs:1000})}
 test('every registered Lighthouse MCP tool has a fixed SDK capability, not only a dynamic API route',()=>{
  assert.equal(baseline.tools.length,60)
@@ -64,6 +64,9 @@ test('monitoring grid follows the observed point phase so UTC+8 day buckets are 
  const value=analyzeMetric('CPU利用率',data,start,end,86400)
  // Missing buckets are reported on the same UTC+8-day phase as the data, never shifted by a UTC-midnight grid.
  assert.equal(value.missingPeriods.every(p=>(Date.parse(p.start)-Date.parse('2026-01-01T16:00:00Z'))%86400000===0),true)
+ // The bucket before the first observed point is a leading gap and must be reported.
+ assert.equal(value.missingPeriods[0].start,'2026-01-01T16:00:00.000Z')
+ assert.equal(value.missingPeriods[0].points,1)
  assert.equal(value.statistics.count,2)
  const full=Array.from({length:9},(_,i)=>utc8Midnight(i))
  const complete=analyzeMetric('CPU利用率',{DataPoints:[{Timestamps:full.map(t=>t/1000),Values:full.map(()=>1)}]},start,end,86400)
@@ -73,6 +76,13 @@ test('monitoring grid follows the observed point phase so UTC+8 day buckets are 
  // The inner gap is reported on the same phase; the partial tail bucket before the query end is reported separately.
  assert.equal(sparse.missingPeriods[0].points,4)
  assert.equal(sparse.missingPeriods[0].start,'2026-01-03T16:00:00.000Z')
+})
+test('leading gaps before the first observed minute are reported',()=>{
+ const start=new Date('2026-01-01T00:00:00Z'),end=new Date('2026-01-01T01:00:00Z')
+ const t=[30,31,32].map(i=>start.getTime()/1000+i*60)
+ const value=analyzeMetric('CPU利用率',{DataPoints:[{Timestamps:t,Values:[1,1,1]}]},start,end,60)
+ assert.deepEqual(value.missingPeriods[0],{start:'2026-01-01T00:00:00.000Z',end:'2026-01-01T00:29:00.000Z',points:30})
+ assert.deepEqual(value.missingPeriods[1],{start:'2026-01-01T00:33:00.000Z',end:'2026-01-01T01:00:00.000Z',points:28})
 })
 test('deploy_status is caller reported and needs approval',()=>{
  assert.equal(capabilities.find(c=>c.name==='deploy_status').risk,'write')

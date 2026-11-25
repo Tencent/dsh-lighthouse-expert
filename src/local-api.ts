@@ -67,7 +67,7 @@ export function handleLighthouseApi(
 
       if (req.method === 'GET' && action === 'auth-status') {
         const flowId = url.searchParams.get('flowId') ?? ''
-        // authorized 时令牌已由 bridge 落地本地存储，此处只回状态
+        // authorized 时令牌已由 OAuth 客户端落地本地存储，此处只回状态
         const poll = await api.pollAuthFlow(flowId)
         if (poll.status === 'authorized') onAuthorized?.()
         return send(200, poll)
