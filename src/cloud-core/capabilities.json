@@ -1,0 +1,2651 @@
+[
+  {
+    "name": "create_firewall_rules",
+    "description": "在实例上添加防火墙规则",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "CreateFirewallRules",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等"
+        },
+        "InstanceId": {
+          "type": "string",
+          "description": "实例ID，唯一标识一个具体的轻量应用服务器实例",
+          "pattern": "^lhins-[a-z0-9]+$"
+        },
+        "FirewallRules": {
+          "type": "array",
+          "description": "要添加的防火墙规则集合",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Protocol": {
+                "type": "string",
+                "description": "网络协议类型：TCP/UDP/ICMP/ICMPv6/ALL",
+                "enum": [
+                  "TCP",
+                  "UDP",
+                  "ICMP",
+                  "ICMPv6",
+                  "ALL"
+                ]
+              },
+              "Port": {
+                "type": "string",
+                "description": "端口范围，支持ALL/单端口/离散端口/连续端口范围"
+              },
+              "CidrBlock": {
+                "type": "string",
+                "description": "IPv4网络地址段"
+              },
+              "Ipv6CidrBlock": {
+                "type": "string",
+                "description": "IPv6网络地址段"
+              },
+              "Action": {
+                "type": "string",
+                "description": "规则动作",
+                "enum": [
+                  "ACCEPT",
+                  "DROP"
+                ],
+                "default": "ACCEPT"
+              },
+              "FirewallRuleDescription": {
+                "type": "string",
+                "description": "规则描述信息",
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "Protocol"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "Region",
+        "InstanceId",
+        "FirewallRules"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "modify_instances_attribute",
+    "description": "修改轻量应用服务器实例属性（支持批量操作）",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "ModifyInstancesAttribute",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "InstanceIds": {
+          "type": "array",
+          "description": "实例ID列表，用于批量操作多个轻量应用服务器实例",
+          "items": {
+            "type": "string",
+            "pattern": "^lhins-[a-z0-9]+$"
+          },
+          "minItems": 1,
+          "maxItems": 100
+        },
+        "InstanceName": {
+          "type": "string",
+          "description": "实例名称，用于标识和管理实例的友好名称",
+          "maxLength": 60,
+          "minLength": 1
+        }
+      },
+      "required": [
+        "Region",
+        "InstanceIds"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_bundle_discount",
+    "description": "查询套餐折扣信息",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeBundleDiscount",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等"
+        },
+        "BundleId": {
+          "type": "string",
+          "description": "套餐ID"
+        }
+      },
+      "required": [
+        "Region",
+        "BundleId"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "modify_disk_backups_attribute",
+    "description": "修改云硬盘备份点属性",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "ModifyDiskBackupsAttribute",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "DiskBackupIds": {
+          "type": "array",
+          "description": "需要修改的云硬盘备份点ID列表（最多100个）",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "maxItems": 100
+        },
+        "DiskBackupName": {
+          "type": "string",
+          "description": "资源名称，用于标识和显示资源",
+          "maxLength": 60,
+          "minLength": 1
+        }
+      },
+      "required": [
+        "Region",
+        "DiskBackupIds"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "modify_firewall_rules",
+    "description": "重置实例防火墙规则。⚠️ 注意：此操作会删除所有现有规则并添加新规则。建议先使用 describe_firewall_rules 查询现有规则，然后基于需要设计新的规则列表。",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "ModifyFirewallRules",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等"
+        },
+        "InstanceId": {
+          "type": "string",
+          "description": "实例ID，唯一标识一个具体的轻量应用服务器实例",
+          "pattern": "^lhins-[a-z0-9]+$"
+        },
+        "FirewallRules": {
+          "type": "array",
+          "description": "防火墙规则列表（最多100条）",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Protocol": {
+                "type": "string",
+                "description": "网络协议：TCP/UDP/ICMP/ICMPv6/ALL",
+                "enum": [
+                  "TCP",
+                  "UDP",
+                  "ICMP",
+                  "ICMPv6",
+                  "ALL"
+                ]
+              },
+              "Port": {
+                "type": "string",
+                "description": "端口号，支持：ALL/单端口/离散端口(逗号分隔)/端口范围(减号分隔)"
+              },
+              "CidrBlock": {
+                "type": "string",
+                "description": "IPv4网段，与Ipv6CidrBlock互斥"
+              },
+              "Ipv6CidrBlock": {
+                "type": "string",
+                "description": "IPv6网段，与CidrBlock互斥"
+              },
+              "Action": {
+                "type": "string",
+                "description": "规则动作：ACCEPT(允许)/DROP(拒绝)",
+                "default": "ACCEPT",
+                "enum": [
+                  "ACCEPT",
+                  "DROP"
+                ]
+              },
+              "FirewallRuleDescription": {
+                "type": "string",
+                "description": "规则描述（64字符以内）",
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "Protocol"
+            ]
+          },
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "Region",
+        "InstanceId",
+        "FirewallRules"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "create_disk_backup",
+    "description": "创建云硬盘备份点",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "CreateDiskBackup",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "DiskId": {
+          "type": "string",
+          "description": "云硬盘ID，唯一标识一个具体的云硬盘",
+          "minLength": 1,
+          "pattern": "^lhdisk-[a-z0-9]+$"
+        },
+        "DiskBackupName": {
+          "type": "string",
+          "description": "资源名称，用于标识和显示资源",
+          "maxLength": 60,
+          "minLength": 1
+        }
+      },
+      "required": [
+        "Region",
+        "DiskId"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_blueprints",
+    "description": "查询镜像信息，包括自定义镜像、共享镜像和公共镜像",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeBlueprints",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "BlueprintIds": {
+          "type": "array",
+          "description": "镜像ID列表，用于批量操作多个镜像",
+          "items": {
+            "type": "string",
+            "pattern": "^lhbp-[a-z0-9]+$"
+          },
+          "maxItems": 100
+        },
+        "Offset": {
+          "type": "integer",
+          "description": "偏移量，从0开始",
+          "default": 0,
+          "minimum": 0
+        },
+        "Limit": {
+          "type": "integer",
+          "description": "返回数量，最大100",
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1
+        }
+      },
+      "required": [
+        "Region"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "create_instance_snapshot",
+    "description": "创建指定实例的系统盘快照",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "CreateInstanceSnapshot",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "InstanceId": {
+          "type": "string",
+          "description": "实例ID，唯一标识一个具体的轻量应用服务器实例",
+          "minLength": 1,
+          "pattern": "^lhins-[a-z0-9]+$"
+        },
+        "SnapshotName": {
+          "type": "string",
+          "description": "资源名称，用于标识和显示资源",
+          "maxLength": 60,
+          "default": "auto_snapshot"
+        }
+      },
+      "required": [
+        "Region",
+        "InstanceId"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_regions",
+    "description": "查询地域信息",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeRegions",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "modify_snapshot_attribute",
+    "description": "修改指定快照的属性。不能用于删除快照。",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "ModifySnapshotAttribute",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "SnapshotId": {
+          "type": "string",
+          "description": "需要修改的快照ID",
+          "minLength": 1
+        },
+        "SnapshotName": {
+          "type": "string",
+          "description": "资源名称，用于标识和显示资源",
+          "maxLength": 60
+        }
+      },
+      "required": [
+        "Region",
+        "SnapshotId"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_snapshots_denied_actions",
+    "description": "查询快照操作限制列表",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeSnapshotsDeniedActions",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "SnapshotIds": {
+          "type": "array",
+          "description": "快照ID列表，单次最多100个",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "Region",
+        "SnapshotIds"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_modify_instance_bundles",
+    "description": "查询实例可变更套餐列表",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeModifyInstanceBundles",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "InstanceId": {
+          "type": "string",
+          "description": "实例ID，唯一标识一个具体的轻量应用服务器实例",
+          "minLength": 1,
+          "pattern": "^lhins-[a-z0-9]+$"
+        },
+        "Offset": {
+          "type": "integer",
+          "description": "偏移量，从0开始",
+          "default": 0,
+          "minimum": 0
+        },
+        "Limit": {
+          "type": "integer",
+          "description": "返回数量，最大100",
+          "default": 20,
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "Region",
+        "InstanceId"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_instances_traffic_packages",
+    "description": "查询实例流量包详情",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeInstancesTrafficPackages",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "InstanceIds": {
+          "type": "array",
+          "description": "实例ID列表，用于批量操作多个轻量应用服务器实例",
+          "items": {
+            "type": "string",
+            "pattern": "^lhins-[a-z0-9]+$"
+          },
+          "maxItems": 100
+        },
+        "Offset": {
+          "type": "integer",
+          "description": "偏移量，从0开始",
+          "default": 0,
+          "minimum": 0
+        },
+        "Limit": {
+          "type": "integer",
+          "description": "返回数量，最大100",
+          "default": 20,
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "Region"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_disk_backups",
+    "description": "查询云硬盘备份点详细信息",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeDiskBackups",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等"
+        },
+        "DiskBackupIds": {
+          "type": "array",
+          "description": "云硬盘备份点ID列表，最多100个",
+          "items": {
+            "type": "string"
+          }
+        },
+        "Offset": {
+          "type": "integer",
+          "description": "偏移量，从0开始",
+          "default": 0,
+          "minimum": 0
+        },
+        "Limit": {
+          "type": "integer",
+          "description": "返回数量，最大100",
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1
+        }
+      },
+      "required": [
+        "Region"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_firewall_rules",
+    "description": "查询实例的防火墙规则",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeFirewallRules",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "InstanceId": {
+          "type": "string",
+          "description": "实例ID，唯一标识一个具体的轻量应用服务器实例",
+          "minLength": 1,
+          "pattern": "^lhins-[a-z0-9]+$"
+        },
+        "Offset": {
+          "type": "integer",
+          "description": "偏移量，从0开始",
+          "default": 0,
+          "minimum": 0
+        },
+        "Limit": {
+          "type": "integer",
+          "description": "返回数量，最大100",
+          "default": 20,
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "Region",
+        "InstanceId"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_general_resource_quotas",
+    "description": "查询通用资源配额信息",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeGeneralResourceQuotas",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "ResourceNames": {
+          "type": "array",
+          "description": "资源名称，用于标识和显示资源",
+          "items": {
+            "type": "string",
+            "enum": [
+              "GENERAL_BUNDLE_INSTANCE",
+              "STORAGE_BUNDLE_INSTANCE",
+              "ENTERPRISE_BUNDLE_INSTANCE",
+              "EXCLUSIVE_BUNDLE_INSTANCE",
+              "BEFAST_BUNDLE_INSTANCE",
+              "STARTER_BUNDLE_INSTANCE",
+              "HK_EXCLUSIVE_BUNDLE_INSTANCE",
+              "CAREFREE_BUNDLE_INSTANCE",
+              "USER_KEY_PAIR",
+              "SNAPSHOT",
+              "BLUEPRINT",
+              "FREE_BLUEPRINT",
+              "DATA_DISK"
+            ]
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "Region",
+        "ResourceNames"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_snapshots",
+    "description": "查询快照详细信息",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeSnapshots",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等"
+        },
+        "SnapshotIds": {
+          "type": "array",
+          "description": "需要查询的快照ID列表（上限100个）",
+          "items": {
+            "type": "string"
+          }
+        },
+        "Offset": {
+          "type": "integer",
+          "description": "偏移量，从0开始",
+          "default": 0,
+          "minimum": 0
+        },
+        "Limit": {
+          "type": "integer",
+          "description": "返回数量，最大100",
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1
+        }
+      },
+      "required": [
+        "Region"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "start_instances",
+    "description": "启动一个或多个处于STOPPED状态的实例。批量操作上限100个实例，异步接口需通过DescribeInstances查询操作结果。⚠️ 此接口不用于重启实例，仅用于启动已停止的实例。",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "StartInstances",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等"
+        },
+        "InstanceIds": {
+          "type": "array",
+          "description": "实例ID列表，用于批量操作多个轻量应用服务器实例",
+          "items": {
+            "type": "string",
+            "pattern": "^lhins-[a-z0-9]+$"
+          },
+          "minItems": 1,
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "Region",
+        "InstanceIds"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "modify_firewall_rule_description",
+    "description": "修改单条防火墙规则描述。",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "ModifyFirewallRuleDescription",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等"
+        },
+        "InstanceId": {
+          "type": "string",
+          "description": "实例ID，唯一标识一个具体的轻量应用服务器实例",
+          "pattern": "^lhins-[a-z0-9]+$"
+        },
+        "FirewallRule": {
+          "type": "object",
+          "description": "防火墙规则配置。",
+          "properties": {
+            "Protocol": {
+              "type": "string",
+              "description": "协议类型：TCP/UDP/ICMP/ICMPv6/ALL。",
+              "enum": [
+                "TCP",
+                "UDP",
+                "ICMP",
+                "ICMPv6",
+                "ALL"
+              ]
+            },
+            "Port": {
+              "type": "string",
+              "description": "端口范围，支持ALL/单端口/离散端口/端口范围。",
+              "default": "ALL"
+            },
+            "CidrBlock": {
+              "type": "string",
+              "description": "IPv4网段，与Ipv6CidrBlock互斥。",
+              "default": "0.0.0.0/0"
+            },
+            "Ipv6CidrBlock": {
+              "type": "string",
+              "description": "IPv6网段，与CidrBlock互斥。",
+              "default": "::/0"
+            },
+            "Action": {
+              "type": "string",
+              "description": "规则动作：ACCEPT/DROP。",
+              "enum": [
+                "ACCEPT",
+                "DROP"
+              ],
+              "default": "ACCEPT"
+            },
+            "FirewallRuleDescription": {
+              "type": "string",
+              "description": "规则描述信息。",
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "Protocol"
+          ]
+        }
+      },
+      "required": [
+        "Region",
+        "InstanceId",
+        "FirewallRule"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_instances",
+    "description": "查询轻量应用服务器实例的详细信息",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeInstances",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等"
+        },
+        "InstanceIds": {
+          "type": "array",
+          "description": "实例ID列表，用于批量操作多个轻量应用服务器实例",
+          "items": {
+            "type": "string",
+            "pattern": "^lhins-[a-z0-9]+$"
+          },
+          "maxItems": 100
+        },
+        "Offset": {
+          "type": "integer",
+          "description": "偏移量，从0开始",
+          "default": 0,
+          "minimum": 0
+        },
+        "Limit": {
+          "type": "integer",
+          "description": "返回数量，最大100",
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1
+        },
+        "OrderField": {
+          "type": "string",
+          "description": "排序字段，支持EXPIRED_TIME(按到期时间排序)",
+          "enum": [
+            "EXPIRED_TIME"
+          ]
+        },
+        "Order": {
+          "type": "string",
+          "description": "排序方式",
+          "default": "ASC",
+          "enum": [
+            "ASC",
+            "DESC"
+          ]
+        }
+      },
+      "required": [
+        "Region"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "delete_firewall_rules",
+    "description": "删除实例的防火墙规则。",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DeleteFirewallRules",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等"
+        },
+        "InstanceId": {
+          "type": "string",
+          "description": "实例ID，唯一标识一个具体的轻量应用服务器实例",
+          "pattern": "^lhins-[a-z0-9]+$"
+        },
+        "FirewallRules": {
+          "type": "array",
+          "description": "待删除的防火墙规则列表",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Protocol": {
+                "type": "string",
+                "description": "网络协议类型：TCP/UDP/ICMP/ICMPv6/ALL"
+              },
+              "Port": {
+                "type": "string",
+                "description": "端口范围，支持ALL/单端口/离散端口/连续端口范围"
+              },
+              "CidrBlock": {
+                "type": "string",
+                "description": "IPv4网络地址段"
+              },
+              "Ipv6CidrBlock": {
+                "type": "string",
+                "description": "IPv6网络地址段"
+              },
+              "Action": {
+                "type": "string",
+                "description": "规则动作：ACCEPT(允许)/DROP(拒绝)",
+                "default": "ACCEPT"
+              },
+              "FirewallRuleDescription": {
+                "type": "string",
+                "description": "规则描述信息"
+              }
+            },
+            "required": [
+              "Protocol"
+            ]
+          }
+        }
+      },
+      "required": [
+        "Region",
+        "InstanceId",
+        "FirewallRules"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_zones",
+    "description": "查询地域下可用区",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeZones",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "OrderField": {
+          "type": "string",
+          "description": "可用区排序字段",
+          "default": "ZONE",
+          "enum": [
+            "ZONE",
+            "INSTANCE_DISPLAY_LABEL"
+          ]
+        },
+        "Order": {
+          "type": "string",
+          "description": "排序方式",
+          "default": "ASC",
+          "enum": [
+            "ASC",
+            "DESC"
+          ]
+        }
+      },
+      "required": [
+        "Region"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_disks",
+    "description": "查询云硬盘信息",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeDisks",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等"
+        },
+        "DiskIds": {
+          "type": "array",
+          "description": "云硬盘ID列表，用于批量操作多个云硬盘",
+          "items": {
+            "type": "string",
+            "pattern": "^lhdisk-[a-z0-9]+$"
+          },
+          "maxItems": 100
+        },
+        "Limit": {
+          "type": "integer",
+          "description": "返回数量，最大100",
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1
+        },
+        "Offset": {
+          "type": "integer",
+          "description": "偏移量，从0开始",
+          "default": 0,
+          "minimum": 0
+        },
+        "OrderField": {
+          "type": "string",
+          "description": "排序字段：CREATED_TIME(创建时间)/EXPIRED_TIME(到期时间)/DISK_SIZE(磁盘大小)",
+          "default": "CREATED_TIME",
+          "enum": [
+            "CREATED_TIME",
+            "EXPIRED_TIME",
+            "DISK_SIZE"
+          ]
+        },
+        "Order": {
+          "type": "string",
+          "description": "排序方式：ASC(升序)/DESC(降序)",
+          "default": "DESC",
+          "enum": [
+            "ASC",
+            "DESC"
+          ]
+        }
+      },
+      "required": [
+        "Region"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "add_domain",
+    "description": "添加域名到轻量应用服务器",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "AddDomain",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "DomainName": {
+          "type": "string",
+          "description": "要添加的域名。包含后缀",
+          "minLength": 1
+        },
+        "Region": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "DomainName"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "delete_DNS_record",
+    "description": "删除轻量应用服务器中的域名解析",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DeleteDNSRecord",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "RecordId": {
+          "type": "string",
+          "description": "记录ID",
+          "pattern": "^lhdr-[a-z0-9]+$"
+        },
+        "Region": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "RecordId"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_DNS_records",
+    "description": "查看轻量应用服务器中的域名解析",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeDNSRecords",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Offset": {
+          "type": "integer",
+          "description": "偏移量，从0开始",
+          "default": 0,
+          "minimum": 0
+        },
+        "Limit": {
+          "type": "integer",
+          "description": "返回数量，最大100",
+          "default": 20,
+          "minimum": 1,
+          "maximum": 100
+        },
+        "RecordIds": {
+          "type": "array",
+          "description": "记录ID列表",
+          "items": {
+            "type": "string",
+            "pattern": "^lhdr-[a-z0-9]+$"
+          },
+          "maxItems": 100
+        },
+        "Region": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_domains",
+    "description": "查看轻量应用服务器中的域名列表",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeDomains",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Offset": {
+          "type": "integer",
+          "description": "偏移量，从0开始",
+          "default": 0,
+          "minimum": 0
+        },
+        "Limit": {
+          "type": "integer",
+          "description": "返回数量，最大100",
+          "default": 20,
+          "minimum": 1,
+          "maximum": 100
+        },
+        "DomainIds": {
+          "type": "array",
+          "description": "域名ID列表",
+          "items": {
+            "type": "string",
+            "pattern": "^lhdo-[a-z0-9]+$"
+          },
+          "maxItems": 100
+        },
+        "Filters": {
+          "type": "array",
+          "description": "过滤条件",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Name": {
+                "type": "string",
+                "description": "过滤字段。只支持`domain-name`字段，按照【主域名】进行过滤",
+                "enum": [
+                  "domain-name"
+                ]
+              },
+              "Values": {
+                "type": "array",
+                "description": "主域名",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "Name",
+              "Values"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 10
+        },
+        "Region": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "remove_domain",
+    "description": "删除轻量应用服务器中的域名",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "RemoveDomain",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "DomainId": {
+          "type": "string",
+          "description": "域名ID",
+          "pattern": "^lhdo-[a-z0-9]+$"
+        },
+        "Region": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "DomainId"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "modify_DNS_record",
+    "description": "修改轻量应用服务器中的域名解析。当前仅支持修改子域名前缀",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "ModifyDNSRecord",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "minLength": 1
+        },
+        "RecordId": {
+          "type": "string",
+          "description": "记录ID",
+          "pattern": "^lhdr-[a-z0-9]+$"
+        },
+        "Subdomain": {
+          "type": "string",
+          "description": "子域名前缀，如www",
+          "default": "@"
+        },
+        "InstanceId": {
+          "type": "string",
+          "description": "实例ID，唯一标识一个具体的轻量应用服务器实例",
+          "minLength": 1,
+          "pattern": "^lhins-[a-z0-9]+$"
+        }
+      },
+      "required": [
+        "Region",
+        "RecordId",
+        "Subdomain"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_instance_login_url",
+    "description": "Generate the official instance terminal URL.",
+    "service": "local",
+    "version": "1",
+    "action": "loginUrl",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "minLength": 1
+        },
+        "InstanceId": {
+          "type": "string",
+          "pattern": "^lhins-[a-z0-9]+$"
+        }
+      },
+      "required": [
+        "Region",
+        "InstanceId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "execute_command",
+    "description": "Execute a remote command through TAT, with user approval. Returns task IDs and bounded output.",
+    "service": "tat",
+    "version": "2020-10-28",
+    "action": "RunCommand",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "minLength": 1
+        },
+        "InstanceId": {
+          "type": "string",
+          "pattern": "^lhins-[a-z0-9]+$"
+        },
+        "Command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "SystemType": {
+          "type": "string",
+          "enum": [
+            "Linux",
+            "Windows",
+            "linux",
+            "windows"
+          ]
+        }
+      },
+      "required": [
+        "Region",
+        "InstanceId",
+        "Command",
+        "SystemType"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "describe_command_tasks",
+    "description": "Read TAT invocation tasks and output; never resubmit a command.",
+    "service": "tat",
+    "version": "2020-10-28",
+    "action": "DescribeInvocationTasks",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "minLength": 1
+        },
+        "InvocationTaskIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "maxItems": 100
+        },
+        "InvocationIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "maxItems": 100
+        },
+        "Limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "Offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "InvocationTaskId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "Region"
+      ],
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "InvocationTaskId"
+          ]
+        },
+        {
+          "required": [
+            "InvocationIds"
+          ]
+        },
+        {
+          "required": [
+            "InvocationTaskIds"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "get_monitor_data",
+    "description": "Query supported instance metrics as raw structured datapoints.",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "GetMonitorData",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "minLength": 1
+        },
+        "InstanceId": {
+          "type": "string",
+          "pattern": "^lhins-[a-z0-9]+$"
+        },
+        "Indicators": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "CPU利用率",
+              "内存利用率",
+              "公网出带宽",
+              "公网入带宽",
+              "系统盘读IO",
+              "系统盘写IO",
+              "公网流量包",
+              "内存使用量"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 7
+        },
+        "StartTime": {
+          "type": "string",
+          "minLength": 1,
+          "description": "完整日期时间 YYYY-MM-DDTHH:mm:ss[.SSS]，推荐带 Z 或 ±HH:mm；兼容空格分隔及无时区输入，无时区固定按 UTC 解析，不使用宿主本地时区。非法格式或日期返回 INVALID_TIME_FORMAT。"
+        },
+        "EndTime": {
+          "type": "string",
+          "minLength": 1,
+          "description": "格式与 StartTime 相同；推荐显式时区，无时区固定按 UTC。须晚于 StartTime，查询范围最多 30 天。"
+        }
+      },
+      "required": [
+        "Region",
+        "InstanceId",
+        "Indicators"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "modify_firewall_template",
+    "description": "修改防火墙模板配置",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "ModifyFirewallTemplate",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "TemplateId": {
+          "type": "string",
+          "description": "模板ID，唯一标识一个具体的防火墙模板",
+          "minLength": 1,
+          "pattern": "^lhft-[a-z0-9]+$"
+        },
+        "TemplateName": {
+          "type": "string",
+          "description": "模板名称，用于标识和管理模板的友好名称",
+          "default": "",
+          "minLength": 0
+        }
+      },
+      "required": [
+        "Region",
+        "TemplateId"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_ccn_attached_instances",
+    "description": "查询云联网关联的实例信息",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeCcnAttachedInstances",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等"
+        }
+      },
+      "required": [
+        "Region"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_firewall_template_rules",
+    "description": "查询防火墙模板规则列表",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeFirewallTemplateRules",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "TemplateId": {
+          "type": "string",
+          "description": "模板ID，唯一标识一个具体的防火墙模板",
+          "minLength": 1,
+          "pattern": "^lhft-[a-z0-9]+$"
+        },
+        "TemplateRuleIds": {
+          "type": "array",
+          "description": "需要查询的规则ID列表",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "maxItems": 100
+        },
+        "Offset": {
+          "type": "integer",
+          "description": "偏移量，从0开始",
+          "default": 0,
+          "minimum": 0
+        },
+        "Limit": {
+          "type": "integer",
+          "description": "返回数量，最大100",
+          "default": 20,
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "Region",
+        "TemplateId"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_firewall_template_quota",
+    "description": "查询防火墙模板配额",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeFirewallTemplateQuota",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等"
+        }
+      },
+      "required": [
+        "Region"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "create_firewall_template",
+    "description": "创建防火墙模板",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "CreateFirewallTemplate",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等"
+        },
+        "TemplateName": {
+          "type": "string",
+          "description": "模板名称，用于标识和管理模板的友好名称"
+        },
+        "TemplateRules": {
+          "type": "array",
+          "description": "防火墙规则配置",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Protocol": {
+                "type": "string",
+                "description": "网络协议类型：TCP/UDP/ICMP/ALL/ICMPv6"
+              },
+              "Port": {
+                "type": "string",
+                "description": "端口范围，支持ALL/单端口/离散端口/连续端口",
+                "default": "ALL"
+              },
+              "CidrBlock": {
+                "type": "string",
+                "description": "IPv4网段，与Ipv6CidrBlock互斥",
+                "default": "0.0.0.0/0"
+              },
+              "Ipv6CidrBlock": {
+                "type": "string",
+                "description": "IPv6网段，与CidrBlock互斥",
+                "default": "::/0"
+              },
+              "Action": {
+                "type": "string",
+                "description": "规则动作：ACCEPT(允许)/DROP(拒绝)",
+                "default": "ACCEPT"
+              },
+              "FirewallRuleDescription": {
+                "type": "string",
+                "description": "规则描述信息"
+              }
+            },
+            "required": [
+              "Protocol"
+            ]
+          }
+        }
+      },
+      "required": [
+        "Region",
+        "TemplateName"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "delete_firewall_template",
+    "description": "删除防火墙模板",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DeleteFirewallTemplate",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "TemplateId": {
+          "type": "string",
+          "description": "模板ID，唯一标识一个具体的防火墙模板",
+          "minLength": 1,
+          "pattern": "^lhft-[a-z0-9]+$"
+        }
+      },
+      "required": [
+        "Region",
+        "TemplateId"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_instances_denied_actions",
+    "description": "查询实例操作限制列表",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeInstancesDeniedActions",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "InstanceIds": {
+          "type": "array",
+          "description": "实例ID列表，用于批量操作多个轻量应用服务器实例",
+          "items": {
+            "type": "string",
+            "pattern": "^lhins-[a-z0-9]+$"
+          },
+          "minItems": 1,
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "Region",
+        "InstanceIds"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "create_firewall_template_rules",
+    "description": "创建防火墙模板规则",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "CreateFirewallTemplateRules",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等"
+        },
+        "TemplateId": {
+          "type": "string",
+          "description": "模板ID，唯一标识一个具体的防火墙模板",
+          "pattern": "^lhft-[a-z0-9]+$"
+        },
+        "TemplateRules": {
+          "type": "array",
+          "description": "防火墙规则配置",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Protocol": {
+                "type": "string",
+                "description": "网络协议类型：TCP/UDP/ICMP/ALL/ICMPv6"
+              },
+              "Port": {
+                "type": "string",
+                "description": "端口范围，支持ALL/单端口/离散端口/连续端口",
+                "default": "ALL"
+              },
+              "CidrBlock": {
+                "type": "string",
+                "description": "IPv4网段",
+                "default": "0.0.0.0/0"
+              },
+              "Ipv6CidrBlock": {
+                "type": "string",
+                "description": "IPv6网段",
+                "default": "::/0"
+              },
+              "Action": {
+                "type": "string",
+                "description": "规则动作：ACCEPT/DROP",
+                "default": "ACCEPT"
+              },
+              "FirewallRuleDescription": {
+                "type": "string",
+                "description": "规则描述信息"
+              }
+            },
+            "required": [
+              "Protocol"
+            ]
+          }
+        }
+      },
+      "required": [
+        "Region",
+        "TemplateId",
+        "TemplateRules"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "apply_firewall_template",
+    "description": "应用防火墙模板到指定实例",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "ApplyFirewallTemplate",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "TemplateId": {
+          "type": "string",
+          "description": "模板ID，唯一标识一个具体的防火墙模板",
+          "minLength": 1,
+          "pattern": "^lhft-[a-z0-9]+$"
+        },
+        "ApplyInstances": {
+          "type": "array",
+          "description": "需要应用模板的实例列表（最多100个）",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "properties": {
+              "InstanceId": {
+                "type": "string",
+                "description": "目标实例ID",
+                "minLength": 1
+              },
+              "Region": {
+                "type": "string",
+                "description": "实例所在区域",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "InstanceId",
+              "Region"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "Region",
+        "TemplateId",
+        "ApplyInstances"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_disk_backups_denied_actions",
+    "description": "查询云硬盘备份点的操作限制列表",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeDiskBackupsDeniedActions",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "DiskBackupIds": {
+          "type": "array",
+          "description": "云硬盘备份点ID列表（最多100个）",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "Region",
+        "DiskBackupIds"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_key_pairs",
+    "description": "查询用户密钥对信息",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeKeyPairs",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "KeyIds": {
+          "type": "array",
+          "description": "密钥对ID列表，用于批量操作多个SSH密钥对",
+          "items": {
+            "type": "string",
+            "pattern": "^lhkp-[a-z0-9]+$"
+          },
+          "maxItems": 100
+        },
+        "Offset": {
+          "type": "integer",
+          "description": "偏移量，从0开始",
+          "default": 0,
+          "minimum": 0
+        },
+        "Limit": {
+          "type": "integer",
+          "description": "返回数量，最大100",
+          "default": 20,
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "Region"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_disk_configs",
+    "description": "查询云硬盘配置",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeDiskConfigs",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "Region"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_instances_disk_num",
+    "description": "查询实例挂载的云硬盘数量",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeInstancesDiskNum",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等"
+        },
+        "InstanceIds": {
+          "type": "array",
+          "description": "实例ID列表，用于批量操作多个轻量应用服务器实例",
+          "items": {
+            "type": "string",
+            "pattern": "^lhins-[a-z0-9]+$"
+          },
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "Region",
+        "InstanceIds"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "delete_firewall_template_rules",
+    "description": "删除防火墙模板规则",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DeleteFirewallTemplateRules",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "TemplateId": {
+          "type": "string",
+          "description": "模板ID，唯一标识一个具体的防火墙模板",
+          "minLength": 1,
+          "pattern": "^lhft-[a-z0-9]+$"
+        },
+        "TemplateRuleIds": {
+          "type": "array",
+          "description": "待删除的防火墙规则ID列表",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "Region",
+        "TemplateId",
+        "TemplateRuleIds"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_firewall_template_rule_quota",
+    "description": "查询防火墙模板规则配额",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeFirewallTemplateRuleQuota",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等"
+        },
+        "TemplateId": {
+          "type": "string",
+          "description": "模板ID，唯一标识一个具体的防火墙模板",
+          "pattern": "^lhft-[a-z0-9]+$"
+        }
+      },
+      "required": [
+        "Region",
+        "TemplateId"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_instances_returnable",
+    "description": "查询实例是否可退还",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeInstancesReturnable",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "InstanceIds": {
+          "type": "array",
+          "description": "实例ID列表，用于批量操作多个轻量应用服务器实例",
+          "items": {
+            "type": "string",
+            "pattern": "^lhins-[a-z0-9]+$"
+          },
+          "maxItems": 100
+        },
+        "Offset": {
+          "type": "integer",
+          "description": "偏移量，从0开始",
+          "default": 0,
+          "minimum": 0
+        },
+        "Limit": {
+          "type": "integer",
+          "description": "返回数量，最大100",
+          "default": 20,
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "Region",
+        "InstanceIds"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_firewall_rules_template",
+    "description": "查询防火墙规则模板",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeFirewallRulesTemplate",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "Region"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_firewall_template_apply_records",
+    "description": "查询防火墙模板应用记录列表",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeFirewallTemplateApplyRecords",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "TemplateId": {
+          "type": "string",
+          "description": "模板ID，唯一标识一个具体的防火墙模板",
+          "minLength": 1,
+          "pattern": "^lhft-[a-z0-9]+$"
+        },
+        "TaskIds": {
+          "type": "array",
+          "description": "防火墙模板应用任务ID列表",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "Region",
+        "TemplateId"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "reset_firewall_template_rules",
+    "description": "重置防火墙模板规则",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "ResetFirewallTemplateRules",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等"
+        },
+        "TemplateId": {
+          "type": "string",
+          "description": "模板ID，唯一标识一个具体的防火墙模板",
+          "pattern": "^lhft-[a-z0-9]+$"
+        },
+        "TemplateRules": {
+          "type": "array",
+          "description": "防火墙规则列表（上限100条）",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Protocol": {
+                "type": "string",
+                "description": "网络协议类型"
+              },
+              "Port": {
+                "type": "string",
+                "description": "端口范围",
+                "default": "ALL"
+              },
+              "CidrBlock": {
+                "type": "string",
+                "description": "IPv4网段",
+                "default": "0.0.0.0/0"
+              },
+              "Ipv6CidrBlock": {
+                "type": "string",
+                "description": "IPv6网段",
+                "default": "::/0"
+              },
+              "Action": {
+                "type": "string",
+                "description": "规则动作",
+                "default": "ACCEPT"
+              },
+              "FirewallRuleDescription": {
+                "type": "string",
+                "description": "规则描述"
+              }
+            },
+            "required": [
+              "Protocol"
+            ]
+          }
+        }
+      },
+      "required": [
+        "Region",
+        "TemplateId",
+        "TemplateRules"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_reset_instance_blueprints",
+    "description": "查询重置实例的可用镜像信息",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeResetInstanceBlueprints",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等"
+        },
+        "InstanceId": {
+          "type": "string",
+          "description": "实例ID，唯一标识一个具体的轻量应用服务器实例",
+          "pattern": "^lhins-[a-z0-9]+$"
+        },
+        "Offset": {
+          "type": "integer",
+          "description": "偏移量，从0开始",
+          "default": 0,
+          "minimum": 0
+        },
+        "Limit": {
+          "type": "integer",
+          "description": "返回数量，最大100",
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1
+        }
+      },
+      "required": [
+        "Region",
+        "InstanceId"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "replace_firewall_template_rule",
+    "description": "替换防火墙模板规则",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "ReplaceFirewallTemplateRule",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等",
+          "minLength": 1
+        },
+        "TemplateId": {
+          "type": "string",
+          "description": "模板ID，唯一标识一个具体的防火墙模板",
+          "minLength": 1,
+          "pattern": "^lhft-[a-z0-9]+$"
+        },
+        "TemplateRuleId": {
+          "type": "string",
+          "description": "待替换的防火墙规则ID",
+          "minLength": 1
+        },
+        "TemplateRule": {
+          "type": "object",
+          "description": "防火墙规则配置",
+          "properties": {
+            "Protocol": {
+              "type": "string",
+              "description": "网络协议类型",
+              "enum": [
+                "TCP",
+                "UDP",
+                "ICMP",
+                "ALL",
+                "ICMPv6"
+              ]
+            },
+            "Port": {
+              "type": "string",
+              "description": "端口范围，ALL表示全部端口",
+              "default": "ALL"
+            },
+            "CidrBlock": {
+              "type": "string",
+              "description": "IPv4网络地址段",
+              "default": "0.0.0.0/0"
+            },
+            "Ipv6CidrBlock": {
+              "type": "string",
+              "description": "IPv6网络地址段",
+              "default": "::/0"
+            },
+            "Action": {
+              "type": "string",
+              "description": "规则动作",
+              "enum": [
+                "ACCEPT",
+                "DROP"
+              ],
+              "default": "ACCEPT"
+            },
+            "FirewallRuleDescription": {
+              "type": "string",
+              "description": "规则描述信息",
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "Protocol"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "Region",
+        "TemplateId",
+        "TemplateRuleId",
+        "TemplateRule"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "describe_firewall_templates",
+    "description": "查询防火墙模板列表",
+    "service": "lighthouse",
+    "version": "2020-03-24",
+    "action": "DescribeFirewallTemplates",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string",
+          "description": "地域，表示云服务的地理区域，如ap-beijing、ap-shanghai等"
+        },
+        "TemplateIds": {
+          "type": "array",
+          "description": "模板ID，唯一标识一个具体的防火墙模板",
+          "items": {
+            "type": "string"
+          },
+          "pattern": "^lhft-[a-z0-9]+$"
+        },
+        "Offset": {
+          "type": "integer",
+          "description": "偏移量，从0开始",
+          "default": 0,
+          "minimum": 0
+        },
+        "Limit": {
+          "type": "integer",
+          "description": "返回数量，最大100",
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1
+        }
+      },
+      "required": [
+        "Region"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "self_test",
+    "description": "服务器自检：网络、防火墙、存储、状态与性能。创建诊断报告后查询结果，未完成返回报告ID，不重复创建。",
+    "service": "cvm",
+    "action": "CreateDiagnosticReports",
+    "version": "2017-03-12",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string"
+        },
+        "InstanceId": {
+          "type": "string",
+          "pattern": "^lhins-[a-z0-9]+$"
+        }
+      },
+      "required": [
+        "Region",
+        "InstanceId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "describe_all_applications",
+    "description": "获取应用OS、纯净OS和Docker应用镜像，关联场景说明。",
+    "service": "lighthouse",
+    "action": "custom",
+    "version": "2020-03-24",
+    "risk": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string"
+        },
+        "BlueprintType": {
+          "type": "string",
+          "enum": [
+            "APP_OS",
+            "PURE_OS",
+            "DOCKER",
+            "ALL"
+          ],
+          "default": "ALL"
+        }
+      },
+      "required": [
+        "Region"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_DNS_record",
+    "description": "为指定实例添加域名解析；检查服务角色、域名DNS状态和实例公网IP。",
+    "service": "lighthouse",
+    "action": "custom",
+    "version": "2020-03-24",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string"
+        },
+        "InstanceId": {
+          "type": "string",
+          "pattern": "^lhins-[a-z0-9]+$"
+        },
+        "DomainId": {
+          "type": "string",
+          "pattern": "^lhdo-[a-z0-9]+$"
+        },
+        "Subdomain": {
+          "type": "string",
+          "default": "@"
+        }
+      },
+      "required": [
+        "Region",
+        "InstanceId",
+        "DomainId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "deploy_status",
+    "description": "记录调用方提供的部署状态与URL，不代表独立验收。 Caller-reported only; it does not verify the deployment.",
+    "service": "lighthouse",
+    "action": "custom",
+    "version": "2020-03-24",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "URL": {
+          "type": "string",
+          "minLength": 1
+        },
+        "IsSuccess": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "URL",
+        "IsSuccess"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "set_alerting_strategy",
+    "description": "设置服务器CPU、内存、带宽、磁盘IO、流量包告警，复用已有通知模板并绑定实例。",
+    "service": "monitor",
+    "action": "CreateAlarmPolicy",
+    "version": "2018-07-24",
+    "risk": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "Region": {
+          "type": "string"
+        },
+        "InstanceId": {
+          "type": "string",
+          "pattern": "^lhins-[a-z0-9]+$"
+        },
+        "Indicator": {
+          "type": "string",
+          "enum": [
+            "CPU利用率",
+            "内存利用率",
+            "公网出带宽",
+            "公网入带宽",
+            "系统盘读IO",
+            "系统盘写IO",
+            "公网流量包"
+          ]
+        },
+        "DiskId": {
+          "type": "string"
+        },
+        "Alarms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Frequency": {
+                "type": "string",
+                "enum": [
+                  "86400",
+                  "43200",
+                  "21600",
+                  "10800",
+                  "7200",
+                  "3600",
+                  "1800",
+                  "900",
+                  "600",
+                  "300"
+                ]
+              },
+              "Threshold": {
+                "type": "string",
+                "pattern": "^[^0-9]*[0-9]+(\\.[0-9]+)?[^0-9]*$"
+              },
+              "Level": {
+                "type": "string",
+                "enum": [
+                  "提示",
+                  "严重",
+                  "紧急"
+                ]
+              },
+              "Points": {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3",
+                  "4",
+                  "5"
+                ]
+              },
+              "Size": {
+                "type": "string",
+                "enum": [
+                  "60",
+                  "300"
+                ]
+              }
+            },
+            "required": [
+              "Frequency",
+              "Threshold",
+              "Level",
+              "Points",
+              "Size"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        },
+        "PolicyName": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "Region",
+        "InstanceId",
+        "Indicator",
+        "Alarms"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

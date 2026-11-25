@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skillPrefix": "lighthouse-",
+  "toolPrefix": "lighthouse_",
+  "toolAliases": {
+    "describe_instances": "lighthouse_list_instances"
+  },
+  "authorization": "未授权时请用户点击左侧「🚀体验轻量云插件」入口完成授权；不要索要、展示或落盘令牌。",
+  "runtimeRules": "以当前会话实际注册的工具及 schema 为准，未开放能力如实说明并给控制台入口；可用 lighthouse_list_cloud_tools 查询能力。修改操作必须经过宿主审批，高风险操作还需针对对象及影响获得二次确认。",
+  "systemSections": ["intro", "工作流程", "工具与连接规则", "操作安全分级", "输出规范", "边界"]
+}

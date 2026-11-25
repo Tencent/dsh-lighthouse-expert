@@ -1,0 +1,4 @@
+# build output
+lib/
+node_modules/
+*.log

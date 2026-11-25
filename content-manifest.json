@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "adapterVersion": 1,
+  "adapterDigest": "26afd09037c9f7230382aeabf6671463066140ef9c83a0c34f7f3a0fbf8b182a",
+  "contentVersion": "9a7901a15994bfa80ee835b0e81da192327358c7c09ba3ce0f297b8ca337fcc7",
+  "skills": [
+    "lighthouse-application-deployment",
+    "lighthouse-domain-management",
+    "lighthouse-firewall-management",
+    "lighthouse-instance-management",
+    "lighthouse-monitoring",
+    "lighthouse-remote-command",
+    "lighthouse-snapshot-management",
+    "lighthouse-ssl-certificate"
+  ],
+  "files": {
+    "generated/expert-prompt.txt": "47a3a4ffc933a55bd2f454990b4f4193ee5e84dce7a45bf5a441456b159ea08d",
+    "skills/application-deployment/SKILL.md": "b9092efeda8cb339889f168ffc6d4f63ec83a9b0ab18fa8c3e5d0191b8e608e2",
+    "skills/domain-management/SKILL.md": "3b5b99918a5e7df8cd8aa5204d71d44f1e831aeba01fed5fc1b20515a172ffdd",
+    "skills/firewall-management/SKILL.md": "56b2b982a8a14f426a40d3b113426f5745c89ddc673c75f11c42947a0cb97829",
+    "skills/instance-management/references/purchase-links.md": "4d3214ed4171628e54dbf70950f3ba087fd731cdf15080d502fd0dbf9a3bedb2",
+    "skills/instance-management/SKILL.md": "503e9bb1e2ac563f70b18288b6ef19b48b4fce5e0dfbcad614ef9df387309657",
+    "skills/monitoring/SKILL.md": "d52de516e73a49e8c247718c82b32cd6d014c893af7380bcdcedb3afd638b400",
+    "skills/remote-command/SKILL.md": "d75dd7e70764fee1a4feee081e4ff94d712abd78d5c47e41326b1947b93f92ed",
+    "skills/snapshot-management/SKILL.md": "c68516a0c94a03991636c4190242ddf9b42879fde4cb30c8c41a3d4a78951dd6",
+    "skills/ssl-certificate/references/nginx-https.md": "09cd19389c565c1124aab0b42dc4055bf4c73f44e6f4add4f29ab0cde0522e0d",
+    "skills/ssl-certificate/references/troubleshooting.md": "e6fff6927622770bb94cf655b5a5d2c9b240da817466ded8fbc5be02ca2bc1d4",
+    "skills/ssl-certificate/SKILL.md": "dfbcfa3d5830f906f5270d3f4e0e6cd1879f3f7ecda3b0adb7b0e44245e192b1"
+  }
+}
