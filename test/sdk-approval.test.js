@@ -15,7 +15,7 @@ async function fixture(config) {
 const gate = (ctx, exec, next = { kind: 'allow' }) => ctx.waterfall(ctx.tools, 'tools/pre-execute', exec, () => Promise.resolve(next))
 
 test('write approval shows the real region, target and parameters instead of the configured region', async () => {
-  const { ctx, fork } = await fixture({ backend: 'sdk' })
+  const { ctx, fork } = await fixture({})
   const exec = { name: 'lighthouse_delete_firewall_rules', arguments: { Region: 'ap-beijing', InstanceId: 'lhins-a', FirewallRuleIds: ['r1'] }, signal: new AbortController().signal }
   const decision = await gate(ctx, exec)
   assert.equal(decision.kind, 'ask')
@@ -29,17 +29,17 @@ test('write approval shows the real region, target and parameters instead of the
 })
 
 test('read calls are not turned into approval requests', async () => {
-  const { ctx, fork } = await fixture({ backend: 'sdk' })
+  const { ctx, fork } = await fixture({})
   const decision = await gate(ctx, { name: 'lighthouse_describe_instances', arguments: {}, signal: new AbortController().signal })
   assert.equal(decision.kind, 'allow')
   await fork.dispose()
 })
 
-test('readonly refuses writes on every non-mock backend', async () => {
-  for (const backend of ['sdk', 'bridge']) {
-    const { ctx, fork } = await fixture({ backend, readonly: true })
-    const exec = { name: 'lighthouse_start_instances', arguments: { InstanceIds: ['lhins-a'] }, signal: new AbortController().signal }
-    assert.equal((await gate(ctx, exec)).kind, 'deny', `${backend} gate`)
-    await fork.dispose()
-  }
+test('readonly refuses writes in both the pre-execute policy and the tools guard', async () => {
+  const { ctx, fork } = await fixture({ readonly: true })
+  const exec = { name: 'lighthouse_start_instances', arguments: { InstanceIds: ['lhins-a'] }, signal: new AbortController().signal }
+  assert.equal((await gate(ctx, exec)).kind, 'deny')
+  assert.ok(ctx.tools.checkGuards(exec), 'guard denies the write')
+  assert.equal(ctx.tools.checkGuards({ name: 'lighthouse_describe_instances', arguments: {}, signal: exec.signal }), undefined)
+  await fork.dispose()
 })

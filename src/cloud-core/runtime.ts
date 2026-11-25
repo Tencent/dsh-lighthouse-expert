@@ -2,8 +2,6 @@ import { Ajv } from 'ajv'
 import { CommonClient } from 'tencentcloud-sdk-nodejs-common'
 import { setTimeout as delay } from 'node:timers/promises'
 import catalog from './capabilities.json' with { type: 'json' }
-import baseline from './mcp-baseline.json' with { type: 'json' }
-export const mcpBaseline = baseline
 import { monitorPeriod, analyzeMetric } from './monitor-analysis.js'
 import { McpOperations } from './mcp-operations.js'
 import type { CloudCredentials, CredentialProvider } from './credentials.js'

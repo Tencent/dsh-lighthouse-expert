@@ -13,7 +13,7 @@ Node.js >= 22。执行 `npm install --ignore-scripts`、`npm run check`。pnpm �
 - `scripts/sync-content.mjs` 默认从配置的远程仓库拉取 `master`，锁定本次 SHA 后只读取该快照，默认只展示差异。`--source <目录>` 保留纯本地模式。
 - 远程地址通过本地 `git config lighthouse.contentRemote <内容仓库地址>` 或 CI 环境变量 `LIGHTHOUSE_CONTENT_REMOTE` 配置，不在公开源码或 npm 包中硬编码内部地址；维护者需具备来源仓库读取权限。
 - `--write` 写入受管理内容；删除旧内容必须审阅并显式 `--allow-remove`。已有 manifest 摘要不一致时拒绝覆盖，避免静默覆盖人工修改。
-- 输出 JSON 的 `sourceCommit` 是本次锁定的来源 SHA，保存在内部 CI 日志或同步 MR 描述中，不加入公开 content manifest。获取失败停止、不用旧缓存、不写目标文件。
+- 输出 JSON 的 `sourceCommit` 是本次锁定的来源 SHA，记录在发布说明中，不加入公开 content manifest。获取失败停止、不用旧缓存、不写目标文件。
 
 ```bash
 # 配置一次远程地址（仅写入本地 Git 配置，不提交）

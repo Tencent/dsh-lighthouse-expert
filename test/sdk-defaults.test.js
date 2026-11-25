@@ -1,19 +1,21 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { existsSync, readFileSync } from 'node:fs'
 import * as plugin from '../lib/index.js'
-test('first install defaults to the OAuth SDK backend with writes allowed to the approval path', () => {
+test('first install uses OAuth + local SDK with writes routed to approval', () => {
   const config = plugin.Config({})
-  assert.equal(config.backend,'sdk')
+  assert.equal('backend' in config, false)
   assert.equal(config.readonly,false)
   assert.equal(config.region,'ap-guangzhou')
 })
-test('explicit bridge and readonly remain honored overrides', () => {
-  const config = plugin.Config({ backend:'bridge',readonly:true })
-  assert.equal(config.backend,'bridge')
-  assert.equal(config.readonly,true)
+test('readonly remains an honored override', () => {
+  assert.equal(plugin.Config({ readonly:true }).readonly,true)
 })
-test('removed hybrid backend is rejected and legacy keys are dropped', () => {
-  assert.throws(() => plugin.Config({ backend:'hybrid' }), /backend/)
-  const legacy = plugin.Config({ credentialSource:'store',tccliProfile:'x',accountId:'x' })
-  assert.equal(legacy.backend,'sdk')
+test('legacy backend and credential keys cannot select another execution path', () => {
+  for (const legacy of [{ backend:'bridge' }, { backend:'mock' }, { backend:'hybrid' }, { credentialSource:'store',tccliProfile:'x',accountId:'x' }]) {
+    assert.doesNotThrow(() => plugin.Config(legacy))
+  }
+  const entry = readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8')
+  assert.doesNotMatch(entry, /config\.backend|createBridgeBackend|createMockBackend/)
+  for (const removed of ['bridge.js', 'mock.js']) assert.equal(existsSync(new URL(`../lib/api/${removed}`, import.meta.url)), false, removed)
 })
