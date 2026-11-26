@@ -42,3 +42,15 @@ test('running and failed tool phases render useful summaries without a fake empt
   assert.ok(text(view({phase:'start',block:{name:'lighthouse_list_instances'}})).includes('查询中'))
   assert.ok(text(view({phase:'result',block:{isError:true,content:[{type:'text',text:'request failed'}]}})).includes('request failed'))
 })
+test('long instance lists are collapsed behind an expand control and describe_instances uses the same card', () => {
+  const list = Array.from({ length: 124 }, (_, i) => ({ instanceId: `lhins-${i}`, instanceName: `node-${i}`, publicIp: `192.0.2.${i}`, state: i % 2 ? 'RUNNING' : 'STOPPED', cpu: 2, memory: 2, zone: 'ap-guangzhou-1' }))
+  const meta = { data: { InstanceSet: list.map((x, i) => ({ InstanceId: x.instanceId, InstanceName: x.instanceName, PublicAddresses: [x.publicIp], InstanceState: x.state, CPU: 2, Memory: 2, Zone: x.zone })), TotalCount: 124 } }
+  const view = client().get('lighthouse_describe_instances')
+  assert.ok(view)
+  const rendered = text(view({ phase: 'result', block: { meta } }))
+  const shown = (rendered.match(/node-\d+/g) || [])
+  assert.equal(new Set(shown).size, 8)
+  assert.ok(rendered.includes('展开全部 124 台'))
+  assert.ok(rendered.includes('另有 116 台未显示'))
+  assert.ok(rendered.includes('搜索'))
+})

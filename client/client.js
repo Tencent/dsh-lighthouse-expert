@@ -61,6 +61,16 @@ window.__ModuleLoader__.load({
 .lex-auth .lex-btn{margin-top:16px}
 .lex-error{margin:0;padding:10px 18px 14px;color:#c0392b;font-size:12px}
 .lex-tv{display:flex;flex-direction:column;gap:10px;padding:4px 2px}
+.lex-tv__summary{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.lex-tv__summary .lex-sub{margin-top:0}
+.lex-tv__bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.lex-tv__search{flex:1;min-width:140px;font-size:12px;padding:4px 8px;border-radius:6px;border:1px solid var(--dsw-alias-border-l2,#e5e7eb);background:var(--dsw-alias-bg-layer-3,#fff);color:inherit}
+.lex-chip{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--dsw-alias-border-l2,#e5e7eb);background:transparent;color:var(--dsw-alias-label-secondary,#4b5563);cursor:pointer}
+.lex-chip--on{background:var(--dsw-alias-fill-l2,#f3f4f6);color:var(--dsw-alias-label-primary,inherit);font-weight:600}
+.lex-link{font-size:12px;background:none;border:none;padding:0;cursor:pointer;color:var(--dsw-alias-brand-primary,#0052d9)}
+.lex-list{display:flex;flex-direction:column;gap:6px;max-height:340px;overflow:auto;overscroll-behavior:contain}
+.lex-list .lex-card{padding:8px 12px;gap:10px}
+.lex-card--dense .lex-card__meta{font-size:11px}
 .lex-tv__raw{font-size:11px;background:var(--dsw-alias-markdown-tag,#f3f4f6);border-radius:8px;padding:10px;overflow:auto;margin:0}
 /* ── DSH 0.2.1-rc.2 侧栏 footer 插槽适配 ──
    新版 footerActions 容器为横向布局且高度受限（约 50px），多个插件入口会横向重叠
@@ -136,7 +146,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       const meta = STATE_META[x.state] || { label: x.state, cls: "busy" };
       return h(
         "div",
-        { className: "lex-card" },
+        { className: "lex-card" + (props.dense ? " lex-card--dense" : "") },
         h("span", { className: `lex-card__dot lex-card__dot--${meta.cls}`, "aria-hidden": true }),
         h(
           "div",
@@ -335,7 +345,64 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       );
     }
 
-    // ---- 工具结果卡片（骨架版：有 instances 渲卡片，否则 JSON 兜底）----
+    // ---- 工具结果卡片：有 instances 渲卡片列表（可搜索/筛选/收起），否则 JSON 兜底 ----
+    const PREVIEW_LIMIT = 8;
+    const SEARCH_FIELDS = ["instanceId", "instanceName", "publicIp", "privateIp", "zone"];
+    const FILTERS = [
+      { key: "all", label: "全部", match: () => true },
+      { key: "running", label: "运行中", match: (x) => x.state === "RUNNING" },
+      { key: "stopped", label: "已关机", match: (x) => x.state === "STOPPED" },
+    ];
+
+    function InstanceList(props) {
+      const all = props.instances;
+      const [open, setOpen] = useState(false);
+      const [query, setQuery] = useState("");
+      const [filter, setFilter] = useState("all");
+      const kw = query.trim().toLowerCase();
+      const active = FILTERS.find((f) => f.key === filter) || FILTERS[0];
+      const shown = all.filter((x) => active.match(x) && (!kw || SEARCH_FIELDS.some((f) => String(x[f] ?? "").toLowerCase().includes(kw))));
+      const collapsed = !open && !kw && filter === "all";
+      const visible = collapsed ? shown.slice(0, PREVIEW_LIMIT) : shown;
+      const hidden = shown.length - visible.length;
+      return h(
+        "div",
+        { className: "lex-list-block", style: { display: "flex", flexDirection: "column", gap: "8px" } },
+        all.length > PREVIEW_LIMIT || kw || filter !== "all"
+          ? h("div", { className: "lex-tv__bar" },
+              h("input", {
+                className: "lex-tv__search",
+                type: "search",
+                placeholder: "按名称 / IP / 地域搜索",
+                value: query,
+                "aria-label": "搜索实例",
+                onChange: (e) => setQuery(e.target.value),
+              }),
+              ...FILTERS.map((f) => h("button", {
+                key: f.key,
+                type: "button",
+                className: "lex-chip" + (filter === f.key ? " lex-chip--on" : ""),
+                "aria-pressed": filter === f.key,
+                onClick: () => setFilter(f.key),
+              }, f.label)),
+            )
+          : null,
+        h("div", { className: "lex-list" },
+          visible.length
+            ? visible.map(x => h(InstanceCard, { key: x.instanceId, instance: x, dense: true }))
+            : h("div", { className: "lex-sub" }, `没有匹配的实例（共 ${all.length} 台）。`),
+        ),
+        shown.length > PREVIEW_LIMIT
+          ? h("div", { className: "lex-tv__bar" },
+              h("span", { className: "lex-sub" }, `显示 ${visible.length} / ${shown.length} 台`),
+              h("button", { type: "button", className: "lex-link", onClick: () => setOpen(!open), "aria-expanded": open },
+                open ? "收起" : `展开全部 ${shown.length} 台`),
+            )
+          : null,
+        hidden > 0 ? h("div", { className: "lex-sub" }, `另有 ${hidden} 台未显示，展开或搜索后查看。`) : null,
+      );
+    }
+
     function ToolView(props) {
       if (props.phase && props.phase !== "result") return h("div", { className: "lex-tv" }, "轻量云 · 查询中…");
       const block = props.block;
@@ -351,10 +418,12 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       return h(
         "div",
         { className: "lex-tv" },
-        Array.isArray(instances) ? h("div", null,
-          h("div", { className: "lex-sub" }, `轻量云 · 本次返回 ${instances.length} 台实例${Number.isInteger(data?.TotalCount) ? ` / 地域总数 ${data.TotalCount}（本次结果可能仅为一页）` : ""}`),
+        Array.isArray(instances) ? h("div", { style: { display: "flex", flexDirection: "column", gap: "8px" } },
+          h("div", { className: "lex-tv__summary" },
+            h("span", { className: "lex-sub" }, `轻量云 · 本次返回 ${instances.length} 台实例${Number.isInteger(data?.TotalCount) ? ` / 地域总数 ${data.TotalCount}（本次结果可能仅为一页）` : ""}`),
+          ),
           value?.note ? h("div", { className: "lex-sub" }, value.note) : null,
-          instances.length ? instances.map(x => h(InstanceCard, { key: x.instanceId, instance: x })) : h("div", null, "本次查询未返回实例；请结合查询范围判断。"),
+          instances.length ? h(InstanceList, { instances }) : h("div", null, "本次查询未返回实例；请结合查询范围判断。"),
         ) : h("pre", { className: "lex-tv__raw" }, output || JSON.stringify(value ?? {}, null, 2)),
       );
     }
@@ -396,6 +465,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       );
 
       // 对话里的工具卡片
+      // describe_instances（固定 SDK 工具与动态 API 工具同名）同样返回实例列表，统一走卡片渲染
       const toolKeys = [
         "lighthouse_list_instances",
         "lighthouse_describe_instances",
