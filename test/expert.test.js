@@ -77,7 +77,8 @@ test('skill 附带的 references 文件存在（相对路径可解析）', () =>
 test('系统提示不引用不存在的工具，且包含授权引导与安全规则', () => {
   assert.doesNotMatch(EXPERT_SYSTEM_PROMPT, /lighthouse_describe_instance\b|lighthouse_reboot_instances/)
   assert.match(EXPERT_SYSTEM_PROMPT, /lighthouse_list_instances/)
-  assert.match(EXPERT_SYSTEM_PROMPT, /体验轻量云插件/)
+  assert.match(EXPERT_SYSTEM_PROMPT, /腾讯云登录卡片/)
+  assert.doesNotMatch(EXPERT_SYSTEM_PROMPT, /MCP/)
   assert.match(EXPERT_SYSTEM_PROMPT, /先查后改/)
   assert.match(TOOL_NAME_NOTE, /lighthouse_/)
 })

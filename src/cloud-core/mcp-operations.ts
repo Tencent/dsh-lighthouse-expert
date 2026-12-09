@@ -1,4 +1,3 @@
-import { setTimeout as delay } from 'node:timers/promises'
 import settings from './alarm-settings.json' with { type: 'json' }
 export type CloudRequest = (service: string, version: string, action: string, region: string, params: Record<string, any>, signal: AbortSignal) => Promise<Record<string, any>>
 export class McpOperations {
@@ -6,31 +5,16 @@ export class McpOperations {
   async call(name: string, p: Record<string, any>, signal: AbortSignal) {
     const lighthouse = (action: string, params: Record<string, any>, region = p.Region) => this.request('lighthouse', '2020-03-24', action, region, params, signal)
     if (name === 'deploy_status') return { URL: p.URL, IsSuccess: p.IsSuccess, message: `调用方上报：部署${p.IsSuccess ? '成功' : '失败'}（未经插件独立验证），访问URL：${p.URL}`, note: 'Caller-supplied status, not independent deployment verification.' }
-    if (name === 'create_DNS_record') {
-      const role = await lighthouse('DescribeServiceLinkedRoleExist', { RoleName: 'Lighthouse_QCSLinkedRoleInDnsAndSsl' }, 'ap-guangzhou')
-      if (!role.Exist) throw new Error('SERVICE_ROLE_REQUIRED')
-      const domains = await lighthouse('DescribeDomains', { DomainIds: [p.DomainId] }, 'ap-guangzhou')
-      const domain = domains.DomainSet?.[0]
-      if (!domain) throw new Error('DOMAIN_NOT_FOUND')
-      if (domain.DNSState !== 'NORMAL') throw new Error('DOMAIN_DNS_NOT_NORMAL')
-      const instance = (await lighthouse('DescribeInstances', { InstanceIds: [p.InstanceId] })).InstanceSet?.[0]
-      const ip = instance?.PublicAddresses?.[0]
-      if (!ip) throw new Error('INSTANCE_PUBLIC_ADDRESS_MISSING')
-      const result = await lighthouse('CreateDNSRecord', { DomainId: p.DomainId, Record: { RecordType: 'A', ResourceType: 'INSTANCE', ResourceRegion: p.Region, ResourceKey: p.InstanceId, Subdomain: p.Subdomain ?? '@', RecordValue: ip } }, 'ap-guangzhou')
-      return { ...result, note: 'Record submitted; DNS propagation must be verified independently.' }
-    }
     if (name === 'describe_all_applications') {
       const types = !p.BlueprintType || p.BlueprintType === 'ALL' ? ['APP_OS', 'PURE_OS', 'DOCKER'] : [p.BlueprintType]
-      const scenes = await lighthouse('DescribeAllScenes', { Offset: 0, Limit: 100 })
       const applications = []
       for (const type of types) {
         for (let offset = 0; offset < 10000; offset += 100) {
-          const response = await lighthouse('DescribeAllPublicBlueprints', { Filters: [{ Name: 'blueprint-type', Values: [type] }], Offset: offset, Limit: 100 })
-          const rows = response.BlueprintInfoSet
+          const response = await lighthouse('DescribeBlueprints', { Filters: [{ Name: 'blueprint-type', Values: [type] }], Offset: offset, Limit: 100 })
+          const rows = response.BlueprintSet
           if (!Array.isArray(rows)) throw new Error('INVALID_BLUEPRINT_RESPONSE')
           for (const item of rows.filter((i: any) => i.BlueprintState === 'NORMAL')) {
-            const scene = scenes.SceneInfoSet?.find((s: any) => s.SceneId === item.SceneIdSet?.[0])
-            applications.push({ BlueprintId: item.BlueprintId, ApplicationName: item.DisplayTitle, DisplayTitle: item.DisplayTitle, DisplayVersion: item.DisplayVersion, Description: item.Description, OsName: item.OsName, Platform: item.Platform, BlueprintState: item.BlueprintState, PlatformType: item.PlatformType, SceneIdSet: item.SceneIdSet ?? [], SceneName: scene?.DisplayName ?? '', SceneDescription: scene?.Description ?? '', BlueprintType: type })
+            applications.push({ BlueprintId: item.BlueprintId, ApplicationName: item.DisplayTitle ?? item.Title, DisplayTitle: item.DisplayTitle ?? item.Title, DisplayVersion: item.DisplayVersion, Description: item.Description, OsName: item.OsName, Platform: item.Platform, BlueprintState: item.BlueprintState, PlatformType: item.PlatformType, BlueprintType: type })
           }
           if (rows.length < 100 || (Number.isInteger(response.TotalCount) && offset + rows.length >= response.TotalCount)) break
           if (offset === 9900) throw new Error('INCOMPLETE_BLUEPRINT_RESPONSE')
@@ -38,40 +22,17 @@ export class McpOperations {
       }
       return { applications }
     }
-    if (name === 'self_test') {
-      const created = await this.request('cvm', '2017-03-12', 'CreateDiagnosticReports', p.Region, { InstanceIds: [p.InstanceId], DeepDiagnose: false, Force: false }, signal)
-      const info = created.DiagnosticReportSet?.[0]
-      if (!info?.DiagnosticReportId) throw new Error('DIAGNOSTIC_REPORT_ID_MISSING')
-      if (info.IsCached) return { diagnosticReportId: info.DiagnosticReportId, cached: true, note: 'This instance was diagnosed within five minutes; wait before requesting a fresh report.' }
-      const deadline = Date.now() + 50_000
-      while (Date.now() < deadline) {
-        try {
-          const response = await this.request('cvm', '2017-03-12', 'DescribeDiagnosticReports', p.Region, { ReportIds: [info.DiagnosticReportId] }, signal)
-          const report = response.DiagnosticReportDataSet?.[0]
-          if (report?.Status === 'Finished') {
-            const items = report.ReportDetailSet ?? []
-            return { diagnosticReportId: info.DiagnosticReportId, status: report.Status, items, criticalCount: items.filter((x: any) => x.Status === 'Finished' && x.Severity === 'Critical').length, warningCount: items.filter((x: any) => x.Status === 'Finished' && x.Severity === 'Warn').length }
-          }
-          await delay(1000, undefined, { signal })
-        } catch (error) {
-          // The report was created; a cancelled or timed-out wait must not be reported as a failed submission.
-          if (signal.aborted) return { diagnosticReportId: info.DiagnosticReportId, status: 'PENDING', note: 'Diagnostic request was submitted; query DescribeDiagnosticReports with this ID instead of resubmitting.' }
-          return { diagnosticReportId: info.DiagnosticReportId, status: 'UNKNOWN', isError: true, note: 'Diagnostic request was submitted; query DescribeDiagnosticReports with this ID instead of resubmitting.' }
-        }
-      }
-      return { diagnosticReportId: info.DiagnosticReportId, status: 'PENDING', note: 'Query DescribeDiagnosticReports; do not create another report.' }
-    }
     if (name === 'set_alerting_strategy') {
       const config = (settings as Record<string, any>)[p.Indicator].alarmSettings
       let dimensions: Record<string, string>
       if (Array.isArray(config.DimensionName)) {
-        const response = await this.request('vpc', '2017-03-12', 'DescribeInstancesForLighthouse', p.Region, { LighthouseIds: [p.InstanceId], Limit: 30 }, signal)
-        const instance = response.LighthouseInstanceSet?.[0]
-        if (!instance?.TrafficPackageId || instance.MasterAppId === undefined) throw new Error('TRAFFIC_PACKAGE_DIMENSIONS_MISSING')
-        dimensions = { tfpid: instance.TrafficPackageId, appid: String(instance.MasterAppId) }
+        const packages = await lighthouse('DescribeInstancesTrafficPackages', { InstanceIds: [p.InstanceId] })
+        const pkg = packages.TrafficPackageSet?.[0]
+        const app = await this.request('monitor', '2018-07-24', 'GetUserAppId', p.Region, {}, signal)
+        if (!pkg?.TrafficPackageId || app?.AppId === undefined) throw new Error('TRAFFIC_PACKAGE_DIMENSIONS_MISSING')
+        dimensions = { tfpid: pkg.TrafficPackageId, appid: String(app.AppId) }
       } else {
-        if (['diskId', 'lhdisk'].includes(config.DimensionName) && !p.DiskId) throw new Error('DISK_ID_REQUIRED')
-        dimensions = { [config.DimensionName]: ['diskId', 'lhdisk'].includes(config.DimensionName) ? p.DiskId : p.InstanceId }
+        dimensions = { [config.DimensionName]: p.InstanceId }
       }
       const notices = await this.request('monitor', '2018-07-24', 'DescribeAlarmNotices', p.Region, { Module: 'monitor', Order: 'DESC', PageNumber: 1, PageSize: 1 }, signal)
       if (!notices.Notices?.length) throw new Error('ALARM_NOTICE_REQUIRED')

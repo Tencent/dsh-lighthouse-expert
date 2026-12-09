@@ -6,30 +6,31 @@ import { monitorPeriod, analyzeMetric } from '../lib/cloud-core/monitor-analysis
 const baseline=JSON.parse(readFileSync(new URL('../src/cloud-core/tool-baseline.json',import.meta.url),'utf8'))
 function runtime(transport,readonly=false){return new CloudRuntime({credentials:{resolve:async()=>({secretId:'id',secretKey:'key'})},transport,region:'ap-guangzhou',readonly,timeoutMs:1000})}
 test('every registered Lighthouse MCP tool has a fixed SDK capability, not only a dynamic API route',()=>{
- assert.equal(baseline.tools.length,60)
+ assert.equal(baseline.tools.length,61)
  const names=new Set(capabilities.map(c=>c.name));assert.equal(names.size,capabilities.length)
  assert.deepEqual(baseline.tools.filter(t=>!names.has(t.name)),[])
 })
-test('application catalog joins scenes, filters abnormal blueprints and preserves type',async()=>{
- const calls=[];const rt=runtime(async r=>{calls.push(r);return r.action==='DescribeAllScenes'?{SceneInfoSet:[{SceneId:'scene',DisplayName:'web',Description:'web scene'}]}:{BlueprintInfoSet:[{BlueprintId:'bp',BlueprintState:'NORMAL',DisplayTitle:'app',SceneIdSet:['scene']},{BlueprintState:'OFFLINE'}]}})
+test('DNSPod and SSL fixed tools route to their own services without a Region property',async()=>{
+ assert.equal(capabilities.find(c=>c.name==='create_record').service,'dnspod')
+ assert.equal(capabilities.find(c=>c.name==='apply_certificate').service,'ssl')
+ for(const name of ['describe_domain_list','describe_record_list','create_record','modify_record','modify_record_status','delete_record','describe_certificates','describe_certificate_detail','apply_certificate'])
+  assert.equal(Object.hasOwn(capabilities.find(c=>c.name===name).inputSchema.properties,'Region'),false,name)
+ const calls=[]
+ const rt=runtime(async r=>{calls.push(r);return {RecordId:1,TotalCount:0,RecordList:[]}})
+ const value=await rt.call('describe_record_list',{Domain:'example.com',SubDomain:'www'})
+ assert.equal(calls[0].service,'dnspod');assert.equal(calls[0].version,'2021-03-23');assert.equal(calls[0].action,'DescribeRecordList')
+ assert.equal(calls[0].region,'ap-guangzhou')
+ await assert.rejects(()=>rt.call('create_record',{Domain:'example.com',RecordType:'A',RecordLine:'默认'}),/INVALID_PARAMETER/)
+ await assert.rejects(()=>rt.call('delete_record',{Region:'ap-guangzhou',Domain:'example.com',RecordId:'1'}),/INVALID_PARAMETER/)
+ await rt.call('delete_record',{Domain:'example.com',RecordId:1})
+ assert.deepEqual(calls.at(-1).params,{Domain:'example.com',RecordId:1})
+})
+test('application catalog lists DescribeBlueprints entries, filters abnormal blueprints and preserves type',async()=>{
+ const calls=[];const rt=runtime(async r=>{calls.push(r);return {BlueprintSet:[{BlueprintId:'bp',BlueprintState:'NORMAL',DisplayTitle:'app'},{BlueprintState:'OFFLINE'}]}})
  const value=await rt.call('describe_all_applications',{Region:'ap-guangzhou',BlueprintType:'APP_OS'})
- assert.equal(value.applications.length,1);assert.equal(value.applications[0].SceneName,'web');assert.equal(value.applications[0].BlueprintType,'APP_OS')
- assert.deepEqual(calls.map(c=>c.action),['DescribeAllScenes','DescribeAllPublicBlueprints'])
-})
-test('DNS creation validates role/domain/instance and maps fixed A record once',async()=>{
- const calls=[];const rt=runtime(async r=>{calls.push(r);return ({DescribeServiceLinkedRoleExist:{Exist:true},DescribeDomains:{DomainSet:[{DNSState:'NORMAL'}]},DescribeInstances:{InstanceSet:[{PublicAddresses:['192.0.2.1']}]},CreateDNSRecord:{RecordId:'record'}})[r.action]})
- const value=await rt.call('create_DNS_record',{Region:'ap-shanghai',InstanceId:'lhins-test',DomainId:'lhdo-test'})
- assert.equal(value.RecordId,'record');assert.equal(calls.at(-1).params.Record.Subdomain,'@');assert.equal(calls.at(-1).params.Record.ResourceRegion,'ap-shanghai');assert.equal(calls.at(-1).params.Record.RecordValue,'192.0.2.1')
- assert.equal(calls.filter(c=>c.action==='CreateDNSRecord').length,1)
- let requests=0;await assert.rejects(()=>runtime(async()=>{requests++;return {Exist:false}}).call('create_DNS_record',{InstanceId:'lhins-test',DomainId:'lhdo-test'}),/SERVICE_ROLE_REQUIRED/);assert.equal(requests,1)
-})
-test('self test creates one report, returns risk counts and cached report identity',async()=>{
- const calls=[];const rt=runtime(async r=>{calls.push(r);return r.action==='CreateDiagnosticReports'?{DiagnosticReportSet:[{DiagnosticReportId:'dr'}]}:{DiagnosticReportDataSet:[{Status:'Finished',ReportDetailSet:[{Status:'Finished',Severity:'Critical'},{Status:'Finished',Severity:'Warn'}]}]}})
- const result=await rt.call('self_test',{InstanceId:'lhins-test'})
- assert.equal(result.criticalCount,1);assert.equal(result.warningCount,1);assert.equal(calls[0].service,'cvm');assert.equal(calls[0].params.DeepDiagnose,false)
- const cached=await runtime(async()=>({DiagnosticReportSet:[{DiagnosticReportId:'cached',IsCached:true}]})).call('self_test',{InstanceId:'lhins-test'})
- assert.equal(cached.cached,true)
- await assert.rejects(()=>runtime(async()=>{throw new Error('must not call')},true).call('self_test',{InstanceId:'lhins-test'}),/READONLY_ACCOUNT/)
+ assert.equal(value.applications.length,1);assert.equal(value.applications[0].DisplayTitle,'app');assert.equal(value.applications[0].BlueprintType,'APP_OS')
+ assert.deepEqual(calls.map(c=>c.action),['DescribeBlueprints'])
+ assert.deepEqual(calls[0].params.Filters,[{Name:'blueprint-type',Values:['APP_OS']}])
 })
 test('alarm policy follows MCP metric/notice mapping and preserves created ID on binding uncertainty',async()=>{
  const calls=[];const rt=runtime(async r=>{calls.push(r);if(r.action==='DescribeAlarmNotices')return {Notices:[{Id:'notice'}]};if(r.action==='CreateAlarmPolicy')return {PolicyId:'policy'};throw new Error('binding timed out')})

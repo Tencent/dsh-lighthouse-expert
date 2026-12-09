@@ -182,34 +182,6 @@
       "kind": "api"
     },
     {
-      "name": "add_domain",
-      "kind": "api"
-    },
-    {
-      "name": "delete_DNS_record",
-      "kind": "api"
-    },
-    {
-      "name": "describe_DNS_records",
-      "kind": "api"
-    },
-    {
-      "name": "describe_domains",
-      "kind": "api"
-    },
-    {
-      "name": "remove_domain",
-      "kind": "api"
-    },
-    {
-      "name": "modify_DNS_record",
-      "kind": "api"
-    },
-    {
-      "name": "self_test",
-      "kind": "custom"
-    },
-    {
       "name": "get_monitor_data",
       "kind": "custom"
     },
@@ -219,10 +191,6 @@
     },
     {
       "name": "set_alerting_strategy",
-      "kind": "custom"
-    },
-    {
-      "name": "create_DNS_record",
       "kind": "custom"
     },
     {
@@ -240,6 +208,42 @@
     {
       "name": "describe_command_tasks",
       "kind": "custom"
+    },
+    {
+      "name": "describe_domain_list",
+      "kind": "api"
+    },
+    {
+      "name": "describe_record_list",
+      "kind": "api"
+    },
+    {
+      "name": "create_record",
+      "kind": "api"
+    },
+    {
+      "name": "modify_record",
+      "kind": "api"
+    },
+    {
+      "name": "modify_record_status",
+      "kind": "api"
+    },
+    {
+      "name": "delete_record",
+      "kind": "api"
+    },
+    {
+      "name": "describe_certificates",
+      "kind": "api"
+    },
+    {
+      "name": "describe_certificate_detail",
+      "kind": "api"
+    },
+    {
+      "name": "apply_certificate",
+      "kind": "api"
     }
   ]
 }

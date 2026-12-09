@@ -2,8 +2,9 @@ import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { createHash } from 'node:crypto'
 import { ApiIndex, type ApiReference } from '../../cloud-core/api-index.js'
-import type { CredentialProvider } from '../../cloud-core/credentials.js'
-import { sdkTransport, type Transport } from '../../cloud-core/runtime.js'
+import type { Transport } from '../../cloud-core/runtime.js'
+import type { AuthStatus } from '../../api/types.js'
+import { authorizationResult, isCredentialRejection } from '../../cloud-core/tccli.js'
 
 export const INFRA_CALL = 'lighthouse_infra_call_api'
 export const INFRA_READ = 'lighthouse_infra_read_api'
@@ -22,8 +23,9 @@ function redact(value: any, depth = 0): any {
   return value
 }
 export function registerDynamicInfra(ctx: Context, options: {
-  authStatus?: () => Promise<string>; credentials: CredentialProvider; region: string; readonly: boolean; timeoutMs: number
-  index?: ApiIndex; transport?: Transport
+  authStatus?: () => Promise<AuthStatus>; region: string; readonly: boolean; timeoutMs: number
+  captureTurn?: (exec: import('@deepseek-ai/dsh-tools').ToolExecution) => { lighthouseTurn?: number }
+  index?: ApiIndex; transport: Transport
 }) {
   const index = options.index ?? new ApiIndex()
   const pending = new WeakMap<object, string>()
@@ -43,13 +45,17 @@ export function registerDynamicInfra(ctx: Context, options: {
     try {
       const args = parse(exec.arguments)
       const def = await index.validate(args, args.params)
-      if (exec.name === INFRA_READ && def.risk !== 'read') return { kind: 'deny', reason: 'API is not verified read-only. Use lighthouse_infra_call_api with approval.' } as any
+      if (exec.name === INFRA_READ && def.risk !== 'read') return { kind: 'deny', reason: 'API is not a read-only query. Use lighthouse_infra_call_api with approval.' } as any
       if (exec.name === INFRA_CALL && options.readonly) return { kind: 'deny', reason: 'This account is read-only; writes and unclassified APIs are refused.' } as any
       const downstream = await next()
       if (downstream.kind !== 'allow' && downstream.kind !== 'ask') return downstream
       pending.set(exec, fingerprint(args))
-      if (exec.name === INFRA_READ) return downstream
-      return { kind: 'ask', reason: `Tencent Cloud local SDK · ${args.service}/${args.version}/${args.action} · region ${args.region}\nParameters: ${JSON.stringify(redact(args.params))}\nThis may change/delete resources, incur charges or execute commands; unknown effects also require approval. Approval applies only to this exact call. The configured account label is not a verified Tencent Cloud account ID.` } as any
+      // Read-only queries of any product run directly, whichever dynamic tool the model picked.
+      if (def.risk === 'read') return downstream
+      const destructiveNote = def.destructive
+        ? '\n⚠️ DESTRUCTIVE/IRREVERSIBLE action detected by name. Prefer the Tencent Cloud console for termination, return, isolation, reinstall or password reset unless the user explicitly confirmed this exact resource.'
+        : ''
+      return { kind: 'ask', reason: `Tencent Cloud TCCLI · ${args.service}/${args.version}/${args.action} · region ${args.region}\nParameters: ${JSON.stringify(redact(args.params))}\nThis may change/delete resources, incur charges or execute commands; unknown effects also require approval. Approval applies only to this exact call. The configured account label is not a verified Tencent Cloud account ID.${destructiveNote}` } as any
     } catch { return { kind: 'deny', reason: 'Invalid API reference or parameters. Read lighthouse_infra_describe_api before calling.' } as any }
   })
   const output = {
@@ -58,16 +64,17 @@ export function registerDynamicInfra(ctx: Context, options: {
     render: (_args: unknown, value: any) => [{ type: 'text' as const, text: JSON.stringify(value) }],
     presentationMeta: (_args: unknown, value: any) => value,
   }
-  ctx.tools.register(defineTool({ name: 'lighthouse_infra_search_apis', description: 'Search the bundled official Tencent Cloud SDK API index when MCP lacks a capability. No credentials or cloud request required. Search by Action or Chinese description; use describe_api before execution.', parameters: { query: { type: 'string', required: true }, service: { type: 'string' }, limit: { type: 'number' } }, output, async execute(args) { return JSON.parse(JSON.stringify(await index.search(String(args.query ?? ''), args.service as string | undefined, Number(args.limit ?? 20)))) } }))
-  ctx.tools.register(defineTool({ name: 'lighthouse_infra_describe_api', description: 'Get official SDK request JSON Schema and approval classification for an exact service/version/Action. risk=read means verified read-only; risk=approval means write or unclassified. No cloud request.', parameters: reference, output, async execute(args) { return JSON.parse(JSON.stringify(await index.describe(args as unknown as ApiReference))) } }))
+  ctx.tools.register(defineTool({ name: 'lighthouse_infra_search_apis', description: 'Search the bundled official Tencent Cloud SDK API index (all products, e.g. lighthouse, ssl, dnspod, cvm) when the fixed tools lack a capability. No credentials or cloud request required. Search by Action or Chinese description; use describe_api before execution.', parameters: { query: { type: 'string', required: true }, service: { type: 'string' }, limit: { type: 'number' } }, output, async execute(args) { return JSON.parse(JSON.stringify(await index.search(String(args.query ?? ''), args.service as string | undefined, Number(args.limit ?? 20)))) } }))
+  ctx.tools.register(defineTool({ name: 'lighthouse_infra_describe_api', description: 'Get official SDK request JSON Schema and approval classification for an exact service/version/Action. risk=read means a read-only query that runs without approval; risk=approval means write, delete, sensitive or unclassified and needs approval. No cloud request.', parameters: reference, output, async execute(args) { return JSON.parse(JSON.stringify(await index.describe(args as unknown as ApiReference))) } }))
   for (const name of [INFRA_READ, INFRA_CALL]) {
     ctx.tools.register(defineTool({ name,
-      description: name === INFRA_READ ? 'Call a verified read-only Tencent Cloud API using the existing OAuth temporary credentials, for Lighthouse-related operations within OAuth permissions. The plugin verifies read-only classification; the model cannot set risk. Use describe_api first. Never use this chain to retry an MCP auth failure, denial or uncertain write.' : 'Call any Tencent Cloud SDK-indexed API using the existing OAuth temporary credentials, within existing OAuth permissions. Writes, deletes, purchases, remote commands and unclassified APIs require DSH approval for the exact parameters. No automatic retry. Never use this to bypass MCP denial or repeat an uncertain write.',
+      description: name === INFRA_READ ? 'Call a read-only query API (risk=read) of any TCCLI-supported Tencent Cloud product with the plugin TCCLI OAuth profile, within OAuth permissions. Runs without approval. The plugin classifies risk; the model cannot set it. Use describe_api first. Do not retry permission denials.' : 'Call any TCCLI-supported Tencent Cloud SDK-indexed API with the plugin TCCLI OAuth profile, within existing OAuth permissions. risk=read queries run directly; writes, deletes, purchases, remote commands, credential or URL-returning queries and unclassified APIs require DSH approval for the exact parameters. No automatic retry. Do not use this to bypass a denial or repeat an uncertain write.',
       parameters, output, timeoutMs: options.timeoutMs,
-      presentCall: args => ({ card: 'generic', title: `补充 SDK · ${args.service}/${args.action}`, kind: name === INFRA_READ ? 'read' : 'execute', content: [] }),
+      presentCall: args => ({ card: 'generic', title: `TCCLI · ${args.service}/${args.action}`, kind: name === INFRA_READ ? 'read' : 'execute', content: [] }),
       async execute(input, exec): Promise<any> {
         // Snapshot the effective call so post-approval changes cannot alter the transmitted operation.
         const args = JSON.parse(JSON.stringify(parse(input))) as Call
+        const viewScope = args.service === 'lighthouse' && args.action === 'DescribeInstances' ? options.captureTurn?.(exec) : undefined
         const def = await index.validate(args, args.params)
         if (name === INFRA_READ && def.risk !== 'read') throw new Error('API_REQUIRES_APPROVAL')
         if (name === INFRA_CALL) {
@@ -75,15 +82,18 @@ export function registerDynamicInfra(ctx: Context, options: {
           if (!exec || pending.get(exec) !== fingerprint(args)) throw new Error('APPROVAL_CALL_MISMATCH')
           pending.delete(exec)
         }
-        if (options.authStatus && await options.authStatus() !== 'authorized') return { isError: true, message: '请先在轻量云插件面板完成 OAuth 授权。' }
-        let credentials
-        try { credentials = await options.credentials.resolve() } catch { return { isError: true, message: 'OAuth 临时凭据获取失败，请检查面板授权及服务端凭据接口；不支持填写密钥或切换其他凭据。' } }
+        const status = await options.authStatus?.()
+        if (status && status !== 'authorized') return authorizationResult(status)
         const signal = AbortSignal.any([exec.signal, AbortSignal.timeout(options.timeoutMs)])
         signal.throwIfAborted()
         try {
-          const data = await (options.transport ?? sdkTransport)({ ...args, region: args.region!, credentials, signal, timeoutMs: options.timeoutMs })
-          return { data: redact(data), service: args.service, version: args.version, action: args.action, region: args.region, note: 'Submission success does not prove completion of an asynchronous operation. Query status before claiming completion; never resubmit uncertain writes.' }
+          const data = await options.transport({ ...args, region: args.region!, signal, timeoutMs: options.timeoutMs })
+          return { ...viewScope, data: redact(data), service: args.service, version: args.version, action: args.action, region: args.region, note: 'Submission success does not prove completion of an asynchronous operation. Query status before claiming completion; never resubmit uncertain writes.' }
         } catch (error) {
+          if (isCredentialRejection(error) && options.authStatus) {
+            const current = await options.authStatus()
+            if (current !== 'authorized') return authorizationResult(current)
+          }
           const code = (error as { code?: string })?.code
           throw new Error(typeof code === 'string' && /^[A-Za-z0-9._-]{1,100}$/.test(code) ? `CLOUD_API_${code}` : 'CLOUD_API_FAILED')
         }

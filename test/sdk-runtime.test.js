@@ -53,23 +53,19 @@ test('regional tools retain default and explicit regions and required argument c
   await assert.rejects(() => rt.call('describe_firewall_rules', {}), /INVALID_PARAMETER/)
   assert.equal(calls.length, 2)
 })
-test('all seven monitor metrics retain fixed Lighthouse routing and raw payloads', async () => {
+test('all six monitor metrics route through QCE/LIGHTHOUSE without extra lookups',async()=>{
   const calls = []
   const points = { DataPoints: [{ Timestamps: [1], Values: [10] }] }
-  const rt = runtime(async request => {
-    calls.push(request)
-    return request.action === 'DescribeInstances' ? { InstanceSet: [{ SystemDisk: { DiskId: 'lhdisk-test' } }] } : points
-  })
-  const indicators = ['CPU利用率', '内存利用率', '公网出带宽', '公网入带宽', '系统盘读IO', '系统盘写IO', '公网流量包']
+  const rt = runtime(async request => { calls.push(request); return points })
+  const indicators = ['CPU利用率', '内存利用率', '公网出带宽', '公网入带宽', '磁盘利用率', '出带宽使用率']
   const value = await rt.call('get_monitor_data', { Region: 'ap-shanghai', InstanceId: 'lhins-test', Indicators: indicators, StartTime: '2026-11-23T00:00:00Z', EndTime: '2026-11-23T01:00:00Z' })
   const metrics = calls.filter(c => c.action === 'GetMonitorData')
-  assert.equal(metrics.length, 7)
-  assert.ok(metrics.every(c => c.service === 'lighthouse' && c.version === '2020-03-24' && c.region === 'ap-shanghai'))
-  assert.deepEqual(metrics.map(c => c.params.MetricName), ['CPUUsage', 'MemUsage', 'WanOuttraffic', 'WanIntraffic', 'DiskReadTraffic', 'DiskWriteTraffic', 'AccOuttraffic'])
-  for (const [i, request] of metrics.entries()) {
-    const disk = i === 4 || i === 5
-    assert.equal(request.params.Namespace, disk ? 'QCE/BLOCK_STORAGE' : 'QCE/CVM')
-    assert.deepEqual(request.params.Instances, [{ Dimensions: [{ Name: disk ? 'diskId' : 'InstanceId', Value: disk ? 'lhdisk-test' : 'lhins-test' }] }])
+  assert.equal(metrics.length, 6)
+  assert.ok(metrics.every(c => c.service === 'monitor' && c.version === '2018-07-24' && c.region === 'ap-shanghai'))
+  assert.deepEqual(metrics.map(c => c.params.MetricName), ['CpuUsage', 'MemUsage', 'WanOuttraffic', 'WanIntraffic', 'CvmDiskUsage', 'OutBandUsage'])
+  for (const request of metrics) {
+    assert.equal(request.params.Namespace, 'QCE/LIGHTHOUSE')
+    assert.deepEqual(request.params.Instances, [{ Dimensions: [{ Name: 'InstanceId', Value: 'lhins-test' }] }])
     assert.equal(request.params.Period, 60)
     assert.equal(request.params.StartTime, '2026-11-23T00:00:00.000Z')
     assert.equal(request.params.EndTime, '2026-11-23T01:00:00.000Z')
@@ -90,23 +86,17 @@ test('firewall writes fetch a version and expand ALL before sending the write', 
   assert.equal(calls[1].params.FirewallVersion, 9)
   assert.deepEqual(calls[1].params.FirewallRules.map(x => x.Protocol), ['TCP', 'UDP'])
 })
-test('domain operations require an existing service role and target Lighthouse APIs', async () => {
-  const calls = []
-  const rt = runtime(async request => { calls.push(request); return { Exist: false } })
-  await assert.rejects(() => rt.call('remove_domain', { Region: 'ap-guangzhou', DomainId: 'lhdo-test' }), /SERVICE_ROLE_REQUIRED/)
-  assert.equal(calls.length, 1)
-  assert.equal(calls[0].action, 'DescribeServiceLinkedRoleExist')
-})
 test('monitoring maps supported metrics to fixed dimensions and returns raw points', async () => {
   const calls = []
   const rt = runtime(async request => { calls.push(request); return { DataPoints: [{ Timestamps: [1], Values: [10] }] } })
   const value = await rt.call('get_monitor_data', { Region: 'ap-guangzhou', InstanceId: 'lhins-test', Indicators: ['CPU利用率'] })
-  assert.equal(calls[0].service, 'lighthouse')
-  assert.equal(calls[0].version, '2020-03-24')
-  assert.equal(api.capabilities.find(c => c.name === 'get_monitor_data').service, 'lighthouse')
-  assert.equal(api.capabilities.find(c => c.name === 'get_monitor_data').version, '2020-03-24')
+  assert.equal(calls[0].service, 'monitor')
+  assert.equal(calls[0].version, '2018-07-24')
+  assert.equal(api.capabilities.find(c => c.name === 'get_monitor_data').service, 'monitor')
+  assert.equal(api.capabilities.find(c => c.name === 'get_monitor_data').version, '2018-07-24')
   assert.equal(calls[0].action, 'GetMonitorData')
-  assert.equal(calls[0].params.MetricName, 'CPUUsage')
+  assert.equal(calls[0].params.MetricName, 'CpuUsage')
+  assert.equal(calls[0].params.Namespace, 'QCE/LIGHTHOUSE')
   assert.equal(value.metrics[0].indicator, 'CPU利用率')
 })
 test('remote command is submitted once and its output is decoded through task polling', async () => {

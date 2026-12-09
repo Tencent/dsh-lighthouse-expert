@@ -1,7 +1,7 @@
 /**
  * 专家内容层：把「腾讯轻量云专家」的业务 skill 随插件注册给 DSH，并提供专家系统提示。
  *
- * - skill 文件在 `skills/<name>/SKILL.md`，随发行制品固定版本，平台说明已在构建时装配。
+ * - skill 文件在 `skills/<name>/SKILL.md`，在本仓库直接维护，随插件版本发行。
  * - 通过 `ctx.skills.register()` 以内存 skill 注册；宿主没有 skills 服务时静默跳过，不影响连接器功能。
  */
 import { readdirSync, readFileSync, existsSync } from 'node:fs'
@@ -20,9 +20,9 @@ export interface ParsedSkill {
 /** 云端工具名 → DSH 内工具名的约定，附在每个 skill 正文最前，让 skill 里的原始工具名可直接对应。 */
 export const TOOL_NAME_NOTE = [
   '> **工具名约定**：本文中的云端工具名（如 `describe_instances`、`execute_command`）在 DSH 里以 `lighthouse_` 为前缀注册，',
-  '> 例如 `lighthouse_execute_command`；实例列表对应精修工具 `lighthouse_list_instances`（默认并行查询 6 个主流地域，可传 `region` 指定其他地域）。',
+  '> 例如 `lighthouse_execute_command`；实例列表对应精修工具 `lighthouse_list_instances`（只查询配置地域或通过 `region` 指定的地域）。',
   '> 实际可用工具以当前会话已注册的 `lighthouse_*` 工具为准，可调用 `lighthouse_list_cloud_tools` 查看。',
-  '> 未授权时工具会返回引导文案：请用户点击左侧「🚀体验轻量云插件」入口完成授权，不要自行索要或展示令牌。',
+  '> 未授权时工具会返回引导文案：请用户通过对话卡片登录，不要索要授权码、令牌或密钥。',
   '',
 ].join('\n')
 
@@ -81,6 +81,8 @@ interface SkillsService {
 /** 注册专家 skill；返回已注册的 skill 名（宿主无 skills 服务时由 ctx.inject 保证不会调用）。 */
 export function registerExpertSkills(ctx: Context, root = defaultSkillsRoot()): string[] {
   const skills = loadSkills(root)
+  // Built-in setup skill (TCCLI install + login) ships next to the synced business skills, not inside them.
+  if (root === defaultSkillsRoot()) skills.push(...loadSkills(join(root, '..', 'setup')))
   const names: string[] = []
   ctx.inject(['skills'], (c) => {
     const svc = (c as unknown as { skills: SkillsService }).skills
