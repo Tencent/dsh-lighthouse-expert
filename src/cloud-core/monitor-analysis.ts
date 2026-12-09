@@ -2,7 +2,7 @@ export function monitorPeriod(start: Date, end: Date): number {
   const duration = end.getTime() - start.getTime()
   return duration > 8 * 86400000 ? 86400 : duration > 3 * 86400000 ? 3600 : duration > 3600000 ? 300 : 60
 }
-const units: Record<string, string> = { CPU利用率: '%', 内存利用率: '%', 公网出带宽: 'Mbps', 公网入带宽: 'Mbps', 系统盘读IO: 'KB/s', 系统盘写IO: 'KB/s', 公网流量包: 'MB' }
+const units: Record<string, string> = { CPU利用率: '%', 内存利用率: '%', 公网出带宽: 'Mbps', 公网入带宽: 'Mbps', 磁盘利用率: '%', 出带宽使用率: '%' }
 export function analyzeMetric(indicator: string, data: any, start: Date, end: Date, period: number) {
   const point = data.DataPoints?.[0]
   const values = point?.Values ?? [], timestamps = point?.Timestamps ?? []

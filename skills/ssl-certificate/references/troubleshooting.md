@@ -10,7 +10,7 @@
 | `Timeout during connect` / `Connection refused` | 80 端口未放行、Nginx 未监听 80、未备案被拦截、解析未生效 | 回到前置检查：解析生效 → 防火墙 → `ss -tlnp \| grep :80` → 备案 |
 | 仅 IPv6 地址验证失败（日志中出现 IPv6 地址） | 域名有 `AAAA` 记录，Let's Encrypt **会优先通过 IPv6 验证**；实例未放行 IPv6 或 Nginx 未 `listen [::]:80` | 三选一：Nginx 加 `listen [::]:80` 并在防火墙为 80/443 放行 IPv6（`::/0`）；或确认后删除该 `AAAA` 记录；或改为只在 IPv4 正常的域名上申请 |
 | `unauthorized` / `Invalid response ... 404` | `server_name` 不含该域名，请求落到了默认站点；或已有强制跳转 / 鉴权拦截了 `/.well-known/acme-challenge/` | 修正 server 块；临时放行该路径后重试 |
-| `DNS problem: NXDOMAIN` / 解析到其他 IP | 解析未生效、域名 `UNUSE_DNSPOD`、记录 `INCONSISTENT_WITH_DNSPOD` | 按 `lighthouse-domain-management` 的生效判定处理 |
+| `DNS problem: NXDOMAIN` / 解析到其他 IP | 解析未生效、记录已停用（`DISABLE`）或指向其他 IP | 按 `lighthouse-domain-management` 的查询规则核对记录状态与指向 |
 | `too many certificates` / `rateLimited` | Let's Encrypt 频率限制 | 停止重试，告知用户稍后再试；检查是否已有可用证书可直接使用 |
 | `certbot: command not found` / 包不存在 | 系统源无 certbot 或 nginx 插件 | 改用 acme.sh（同目录 `nginx-https.md` 第 3 节） |
 | 安装 / 申请长时间无输出 | 网络慢、包管理器锁被占用 | 继续轮询日志；`ps aux \| grep -E 'apt\|yum\|certbot'` 查看进程；不要并发再起一个安装 |

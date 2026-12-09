@@ -8,7 +8,7 @@ async function fixture(config) {
   const ctx = new Context(); ctx.provide('systemPrompt')
   ctx.set('systemPrompt', { section() {}, register() {}, add() {}, tools() {} })
   ctx.plugin(ToolsService)
-  const fork = ctx.plugin(plugin, { apiBase: 'https://example.invalid', timeoutMs: 500, region: 'ap-guangzhou', ...config })
+  const fork = ctx.plugin(plugin, { timeoutMs: 500, region: 'ap-guangzhou', ...config })
   await new Promise(r => setImmediate(r))
   return { ctx, fork }
 }
@@ -38,8 +38,10 @@ test('read calls are not turned into approval requests', async () => {
 test('readonly refuses writes in both the pre-execute policy and the tools guard', async () => {
   const { ctx, fork } = await fixture({ readonly: true })
   const exec = { name: 'lighthouse_start_instances', arguments: { InstanceIds: ['lhins-a'] }, signal: new AbortController().signal }
-  assert.equal((await gate(ctx, exec)).kind, 'deny')
-  assert.ok(ctx.tools.checkGuards(exec), 'guard denies the write')
+  const denied = await gate(ctx, exec)
+  assert.equal(denied.kind, 'deny')
+  assert.equal(denied.info?.code, 'READONLY_ACCOUNT')
+  assert.equal(ctx.tools.checkGuards(exec)?.info?.code, 'READONLY_ACCOUNT')
   assert.equal(ctx.tools.checkGuards({ name: 'lighthouse_describe_instances', arguments: {}, signal: exec.signal }), undefined)
   await fork.dispose()
 })

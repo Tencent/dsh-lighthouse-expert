@@ -3,19 +3,19 @@ name: lighthouse-remote-command
 description: |
   Lighthouse 远程命令。用于在实例上执行 Shell 命令做诊断、查看状态、安装软件和修改配置，
   正确判断执行结果（成功 / 失败 / 仍在运行），并处理超过约 60 秒的长任务。
-  触发场景：用户提到"执行命令"、"远程命令"、"跑个命令"、"TAT"、"shell"、"诊断"、"排查"、
+  触发场景：用户提到"执行命令"、"远程命令"、"跑个命令"、"TAT"、"shell"、"诊断"、"排查"、"自检"、"体检"、
   "检查磁盘"、"查看进程"、"看日志"、"服务器卡"、"端口有没有监听"。
 user-invocable: true
 ---
 
-> 未授权时请用户点击左侧「🚀体验轻量云插件」入口完成授权；不要索要、展示或落盘令牌。
+> 未登录时请用户使用对话中的腾讯云登录卡片；侧栏仅作为可选账号管理入口。不要索要或展示授权码、令牌、密钥。
 > 本文工具名在 DSH 中按 lighthouse_<云端工具名> 注册；特殊映射：describe_instances → lighthouse_list_instances。
-> 以当前会话实际注册的工具及 schema 为准，未开放能力如实说明并给控制台入口；可用 lighthouse_list_cloud_tools 查询能力。修改操作必须经过宿主审批，高风险操作还需针对对象及影响获得二次确认。
+> 以当前会话实际注册的工具及 schema 为准；固定工具没有的能力，先用 lighthouse_infra_search_apis 查找腾讯云 API（覆盖全部产品，如 SSL 证书、DNSPod），查询类直接执行、变更类经宿主审批；确实没有接口时再如实说明并给控制台入口。可用 lighthouse_list_cloud_tools 查询固定能力。修改操作必须经过宿主审批，高风险操作还需针对对象及影响获得二次确认。
 
 
 # 远程命令
 
-通过 Lighthouse MCP 在实例上执行命令。以下行为均已在 Linux 实例上实测确认。
+通过 Lighthouse 插件 在实例上执行命令。以下行为均已在 Linux 实例上实测确认。
 
 ## 工具与参数
 
@@ -52,7 +52,7 @@ user-invocable: true
 | **文案**："当前任务是长时间运行任务……InvocationTaskId: invt-xxx" | 命令约 60 秒内未结束，**仍在服务器上继续运行** | 用 `describe_command_tasks` 轮询，见下节 |
 
 要点：
-- **工具调用成功 ≠ 命令成功**。命令失败时 MCP 工具调用本身不一定报错（外层 `isError` 可能为 false），必须按上表看返回内容。
+- **工具调用成功 ≠ 命令成功**。命令失败时 插件工具调用本身不一定报错（外层 `isError` 可能为 false），必须按上表看返回内容。
 - **退出码非 0 不一定是故障**：`grep` 无匹配返回 1、`systemctl is-active` 服务未运行返回 3（服务不存在返回 4）、`diff` 有差异返回 1。
   按命令语义解读，诊断类命令可在末尾加 `; true` 或 `|| true` 避免被误判为失败
 - 管道只反映最后一个命令的退出码（`curl … | bash` 下载失败也可能返回 0）。需要严格判断时用 `set -o pipefail;` 开头
@@ -107,6 +107,11 @@ tail -n 20 /tmp/task_<名称>.log; grep -q '__EXIT__' /tmp/task_<名称>.log && 
 - **不在命令中写入密码、密钥、Token**：命令内容和输出会作为执行记录保留，可通过任务 ID 查回；需要密钥时请用户自行在服务器上配置
 
 ## 常用诊断命令
+
+```bash
+# 实例自检（用户说"做个自检/体检"时执行这条组合，按输出逐项给结论）
+echo '== 负载 ==' && uptime && echo '== 磁盘 ==' && df -h && echo '== 内存 ==' && free -m && echo '== TOP ==' && top -bn1 | head -15 && echo '== 监听 ==' && ss -tlnp | head -20 && echo '== 异常日志 ==' && journalctl -p 3 -n 20 --no-pager; true
+```
 
 ```bash
 # 系统概览

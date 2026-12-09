@@ -6,9 +6,9 @@ description: |
 user-invocable: true
 ---
 
-> 未授权时请用户点击左侧「🚀体验轻量云插件」入口完成授权；不要索要、展示或落盘令牌。
+> 未登录时请用户使用对话中的腾讯云登录卡片；侧栏仅作为可选账号管理入口。不要索要或展示授权码、令牌、密钥。
 > 本文工具名在 DSH 中按 lighthouse_<云端工具名> 注册；特殊映射：describe_instances → lighthouse_list_instances。
-> 以当前会话实际注册的工具及 schema 为准，未开放能力如实说明并给控制台入口；可用 lighthouse_list_cloud_tools 查询能力。修改操作必须经过宿主审批，高风险操作还需针对对象及影响获得二次确认。
+> 以当前会话实际注册的工具及 schema 为准；固定工具没有的能力，先用 lighthouse_infra_search_apis 查找腾讯云 API（覆盖全部产品，如 SSL 证书、DNSPod），查询类直接执行、变更类经宿主审批；确实没有接口时再如实说明并给控制台入口。可用 lighthouse_list_cloud_tools 查询固定能力。修改操作必须经过宿主审批，高风险操作还需针对对象及影响获得二次确认。
 
 
 # 应用部署

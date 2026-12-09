@@ -1,16 +1,16 @@
 ---
 name: lighthouse-ssl-certificate
 description: |
-  Lighthouse HTTPS / SSL 证书配置。用于部署用户自有证书、引导到腾讯云 SSL 证书控制台购买证书、
+  Lighthouse HTTPS / SSL 证书配置。用于查询账号下的 SSL 证书列表与到期情况、代为申请腾讯云免费 DV 证书、部署用户自有证书、引导到腾讯云 SSL 证书控制台购买证书、
   或在实例上申请免费证书（Let's Encrypt）；配置 Nginx HTTPS 与 HTTP 跳转、巡检证书到期与续期、排查证书问题。
-  触发场景：用户提到"证书"、"SSL"、"HTTPS"、"小绿锁"、"上传证书"、"已有证书"、"购买证书"、"Let's Encrypt"、
+  触发场景：用户提到"证书"、"SSL"、"HTTPS"、"小绿锁"、"我的证书"、"证书列表"、"账号下的证书"、"上传证书"、"已有证书"、"购买证书"、"Let's Encrypt"、
   "免费证书"、"证书过期"、"证书续期"、"开启 https"、"网站不安全"、"证书申请失败"、"证书巡检"、"ERR_CERT"。
 user-invocable: true
 ---
 
-> 未授权时请用户点击左侧「🚀体验轻量云插件」入口完成授权；不要索要、展示或落盘令牌。
+> 未登录时请用户使用对话中的腾讯云登录卡片；侧栏仅作为可选账号管理入口。不要索要或展示授权码、令牌、密钥。
 > 本文工具名在 DSH 中按 lighthouse_<云端工具名> 注册；特殊映射：describe_instances → lighthouse_list_instances。
-> 以当前会话实际注册的工具及 schema 为准，未开放能力如实说明并给控制台入口；可用 lighthouse_list_cloud_tools 查询能力。修改操作必须经过宿主审批，高风险操作还需针对对象及影响获得二次确认。
+> 以当前会话实际注册的工具及 schema 为准；固定工具没有的能力，先用 lighthouse_infra_search_apis 查找腾讯云 API（覆盖全部产品，如 SSL 证书、DNSPod），查询类直接执行、变更类经宿主审批；确实没有接口时再如实说明并给控制台入口。可用 lighthouse_list_cloud_tools 查询固定能力。修改操作必须经过宿主审批，高风险操作还需针对对象及影响获得二次确认。
 
 
 # HTTPS / SSL 证书
@@ -19,13 +19,13 @@ user-invocable: true
 
 ## 能力边界（先读）
 
-- **Lighthouse MCP 没有证书管理接口**：不能在腾讯云 SSL 证书控制台购买、申请、验证、查询、下载证书，也不能一键部署控制台证书。
-  购买与下载由用户在控制台完成，本 skill 负责引导，并在用户上传证书后完成部署。
+- **证书查询与免费 DV 证书申请（动态 API）**：账号下的证书列表与到期情况可直接查询（只读，无需审批）；用户确认后可代为申请腾讯云**免费 DV 证书**（写操作，需审批）。见下方「查询账号下的证书」「方案二补充」。
+- **不代为购买、下单、支付**付费证书；删除证书等其他写操作需宿主审批。证书私钥不经过对话：控制台证书仍由用户下载 Nginx 格式后上传，本 skill 完成部署。
 - 实例内的操作全部通过远程命令（`execute_command`）完成：配置用户上传的证书，或用 ACME 客户端申请免费证书，再配置 Nginx。
 - **泛域名证书**（`*.example.com`）：免费方案需要 DNS 验证和 DNS 服务商 API 密钥，违反"不索要密钥"规则，本 skill 不做；
   需要泛域名时引导用户到腾讯云 SSL 证书控制台购买，或使用其已有的泛域名证书。
 - 仅支持 Linux 实例。
-- MCP 未连接时无法执行任何实例内操作：如实说明并引导完成连接器授权；仍可先介绍三种证书来源和前置条件，不声称已检查或已配置。
+- 未登录腾讯云时无法执行任何实例内操作：如实说明并引导使用对话卡片登录腾讯云；仍可先介绍三种证书来源和前置条件，不声称已检查或已配置。
 
 ## 证书来源选择（必须先做）
 
@@ -56,14 +56,18 @@ user-invocable: true
 >
 > 你想用哪一种？
 
+DSH 补充：方案二还可以选择由我代为申请腾讯云**免费 DV 证书**（有效期 3 个月、不自动续期、不含泛域名，申请需审批），列方案时作为方案二的免费选项一并说明，流程见「方案二补充」。
+
 ## 支持的操作
 
 | 操作 | 风险 | 说明 |
 |------|:----:|------|
 | 前置检查 | 🟢 | 已有证书、解析、IPv6、防火墙、备案、Web 服务 |
+| 查询账号下的证书 | 🟢 | SSL 证书控制台的证书列表、状态、到期时间，直接执行 |
 | 证书巡检 | 🟢 | 线上证书到期时间、续期是否就绪 |
 | 部署用户自有证书 | 🟡 | 用户上传证书文件后配置 Nginx（方案一） |
 | 引导购买证书 | 🟢 | 提供控制台入口与购买后的部署步骤，不代为下单（方案二） |
+| 代为申请免费 DV 证书 | 🟡 | 腾讯云 TrustAsia 免费证书，3 个月，需审批（方案二补充） |
 | 申请免费证书并配置 HTTPS | 🟡 | Let's Encrypt，90 天，自动续期（方案三，certbot，回退 acme.sh） |
 | HTTP 跳转 HTTPS | 🟡 | 80 → 443 |
 | 续期演练 / 手动续期 | 🟡 | 仅免费证书 |
@@ -98,7 +102,7 @@ tail -n 20 /tmp/ssl_setup.log; grep -q '__EXIT__' /tmp/ssl_setup.log && echo '[D
 | # | 检查项 | 适用 | 方式 | 不通过时 |
 |---|--------|:----:|------|---------|
 | 1 | **已有证书** | 全部 | `ls -l /etc/nginx/ssl/ 2>/dev/null; grep -rhoE 'ssl_certificate +[^;]+' /etc/nginx/ 2>/dev/null \| sort -u; certbot certificates 2>/dev/null; ls ~/.acme.sh 2>/dev/null; true` | 发现覆盖目标域名、未过期的证书 → 走方案一，或仅检查配置与续期；免费证书剩余 > 30 天时不重复申请。返回仅为 `执行成功` 表示**服务器上没有任何证书** |
-| 2 | 域名解析已生效并指向本实例 | 全部 | 按 `lighthouse-domain-management` 的**生效判定**；实例上 `getent ahostsv4 <域名>` 对比公网 IP | 先处理解析；未生效的域名不放进本次配置 |
+| 2 | 域名解析已生效并指向本实例 | 全部 | 按 `lighthouse-domain-management` 的查询规则确认 A 记录 `Status: ENABLE` 且指向本实例；实例上 `getent ahostsv4 <域名>` 对比公网 IP | 先处理解析；未生效的域名不放进本次配置 |
 | 3 | 中国内地地域已完成 ICP 备案 | 全部 | 依据实例地域，询问用户 | 未备案时网站访问可能被拦截，免费证书验证也会失败；先备案，或使用中国香港 / 境外地域实例 |
 | 4 | 防火墙 443（方案三还需 80） | 全部 | `describe_firewall_rules` | 默认通常已放行 IPv4；缺失时转 `lighthouse-firewall-management` |
 | 5 | Web 服务 | 全部 | `nginx -v; ss -tlnp \| grep -E ':80 \|:443 '` | 未装 Nginx 按 `lighthouse-application-deployment` 安装；80 / 443 被其他程序占用时先确认 |
@@ -125,10 +129,23 @@ tail -n 20 /tmp/ssl_setup.log; grep -q '__EXIT__' /tmp/ssl_setup.log && echo '[D
 
 1. 引导用户打开 **https://console.cloud.tencent.com/ssl** 选购证书；品牌、类型、价格、有效期以页面为准，不替用户做选择
 2. 按控制台指引提交申请并完成**域名验证**。验证常需在域名解析中添加指定记录（如 TXT），
-   本专家的解析管理只能创建指向实例的记录，**无法添加验证记录**，需用户按控制台提示在 DNSPod 等解析服务中操作
+   域名解析托管在本账号 DNSPod 时，可按 `lighthouse-domain-management` 的 DNSPod 流程在审批后代为添加；解析在其他服务商时需用户按控制台提示自行添加
 3. 证书签发后，用户在控制台下载 **Nginx 格式**并上传到实例
 4. 用户告知已上传后，按**方案一**第 3 步起完成校验、配置与验证
 5. 购买期间如需先让网站可用，可告知用户也可先用方案三临时开启 HTTPS，正式证书到位后再替换；是否这样做由用户决定
+
+### 方案二补充：代为申请腾讯云免费 DV 证书（🟡 需审批）
+
+证书由腾讯云签发（TrustAsia DV），**有效期 3 个月、不自动续期、不签发泛域名**；签发后仍由用户下载并上传，私钥不经过对话。
+
+1. **确认域名**：与用户确认要签发的**完整域名**（如 `www.example.com`），多个子域名需分别申请；先确认域名解析已指向本实例（前置检查），否则签发后无站点可部署
+2. **确认验证方式**：
+   - 用 `lighthouse_describe_domain_list`（`Keyword` 传主域名）确认域名托管在本账号 DNSPod → `DvAuthMethod: "DNS_AUTO"`，提交时自动添加验证记录
+   - 否则用 `DvAuthMethod: "DNS"`：把需要添加的 TXT 记录原样告诉用户；域名在本账号 DNSPod 时也可按 `lighthouse-domain-management` 的 DNSPod 流程代为添加
+3. **提交申请**：`lighthouse_apply_certificate` 调 `ssl/2019-12-05/ApplyCertificate`，只传确认过的 `DomainName`、`DvAuthMethod` 和可识别的 `Alias`（如 `example.com-20261127`）。会消耗免费额度且有频率限制，提交前必须得到用户确认；失败时转述错误，不反复重试
+4. **跟踪签发**：用 `lighthouse_describe_certificates`（`SearchKey` 传域名）或 `lighthouse_describe_certificate_detail`（`CertificateId`）查看状态与验证信息，均为只读、直接执行；签发通常需几分钟到几小时，期间不重复申请，`_dnsauth` 开头的验证记录不要删除
+5. **下载与部署**：签发后由用户在 [SSL 证书控制台](https://console.cloud.tencent.com/ssl) 下载 **Nginx 格式**并上传到实例，再按**方案一**第 3 步起完成校验、配置与验证
+6. **交付提醒**：告知到期日，到期前需重新申请并重新上传
 
 ## 方案三：申请免费证书（Let's Encrypt，自动）
 
@@ -165,6 +182,21 @@ tail -n 20 /tmp/ssl_setup.log; grep -q '__EXIT__' /tmp/ssl_setup.log && echo '[D
    ```
 
 申请失败时按 `references/troubleshooting.md` 排查，不要循环重试；排查后仍无法申请，可建议用户改用方案一或方案二。
+
+## 查询账号下的证书（🟢 只读，直接执行）
+
+用户说"我账号下的证书""证书列表""控制台里的证书""哪些证书快过期"时走本节；问"网站上的证书还剩多久"时走下方「证书巡检」（看实例上实际生效的证书）。
+用户说已在腾讯云买过证书、准备走方案一时，也可先查本节确认有覆盖目标域名的有效证书。
+
+1. 直接调用 `lighthouse_describe_certificates`（固定工具，对应 `ssl/2019-12-05/DescribeCertificates`）。只读查询，**不需要审批，也不需要先搜索接口**。
+2. **分页**：`Limit` 最大 1000，传 `{"Offset": 0, "Limit": 1000}`；以返回的 `TotalCount` 判断是否还需 `Offset += 1000` 继续拉取，**拉全之前不对数量或分布下结论**。
+3. **按需筛选**（减少数据量）：
+   - 按域名：`SearchKey`（模糊匹配域名、证书 ID、备注）
+   - 只看有效 / 已过期：`CertificateStatus: [1]` / `[3]`（1 = 已通过，3 = 已过期）
+   - 快过期优先：`ExpirationSort: "ASC"`
+4. **时间**：`CertBeginTime` / `CertEndTime` 是北京时间字符串（不带时区），直接按东八区展示，**不要再 +8 小时**。
+5. **输出**：先说总数和查询范围；按下方「证书巡检」的健康度表**先列有问题的**（已颁发且 30 天内到期、已过期但域名可能仍在用）；再给状态分布；明细按用户需要列出或分页。用运维语言，不粘贴原始 JSON，不展示接口名。
+6. 权限不足时如实说明当前授权无法查询 SSL 证书，给出 [SSL 证书控制台](https://console.cloud.tencent.com/ssl) 入口，不要重试。
 
 ## 证书巡检（🟢 只读）
 
