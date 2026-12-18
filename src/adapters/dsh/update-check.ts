@@ -9,7 +9,7 @@ import { dirname, join, resolve } from 'node:path'
 const pkg = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'))
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
 // 使用 GitHub Releases 的 latest 重定向，避免 GitHub API 的匿名限流。
-const UPDATE_REPOSITORY = 'zzAbel/dsh-lighthouse-expert'
+const UPDATE_REPOSITORY = 'Tencent/dsh-lighthouse-expert'
 const UPDATE_SOURCE_URL = `https://github.com/${UPDATE_REPOSITORY}/releases/latest`
 const RELEASE_TAG = /\/releases\/tag\/v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/
 

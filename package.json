@@ -18,7 +18,8 @@
     "generated",
     "cordis.patch.yml",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "keywords": [
     "dsh",
@@ -40,7 +41,8 @@
   },
   "scripts": {
     "build": "node -e \"require('fs').rmSync('lib',{recursive:true,force:true})\" && tsc -p tsconfig.json && node scripts/build-api-index.mjs",
-    "prepack": "npm run build",
+    "prepack": "npm run build && node scripts/check-release.mjs",
+    "check:release": "node scripts/check-release.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test 'test/*.test.js'",
     "check": "npm run typecheck && npm run build && node --test 'test/*.test.js'"

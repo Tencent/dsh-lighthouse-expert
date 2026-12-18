@@ -42,7 +42,7 @@ test('plugin never exposes secret entry routes or reads external credential reco
   assert.ok(ctx.tools.get('lighthouse_check_update'));
   assert.ok(ctx.tools.get('lighthouse_start_instances'));
   const updateSkill = skills.find((s) => s.name === 'lighthouse-plugin-update');
-  assert.match(updateSkill?.content ?? '', /升级来源仅为 zzAbel\/dsh-lighthouse-expert 的 GitHub Release/);
+  assert.match(updateSkill?.content ?? '', /升级来源仅为 Tencent\/dsh-lighthouse-expert 的 GitHub Release/);
   assert.ok(skills.some((s) => s.name === 'lighthouse-tccli-setup' && s.invocation.userInvocable === false));
   assert.equal(secretReads, 0);
   await fork.dispose();
@@ -52,11 +52,11 @@ const redirect = (version) => ({
   url: '',
   headers: {
     get: (name) =>
-      name === 'location' ? `https://github.com/zzAbel/dsh-lighthouse-expert/releases/tag/${version}` : null,
+      name === 'location' ? `https://github.com/Tencent/dsh-lighthouse-expert/releases/tag/${version}` : null,
   },
 });
 test('official source reads the release tag redirect and compares versions', async () => {
-  const source = 'https://github.com/zzAbel/dsh-lighthouse-expert/releases/latest';
+  const source = 'https://github.com/Tencent/dsh-lighthouse-expert/releases/latest';
   const newer = await checkUpdate(async () => redirect('v99.0.0'), source);
   assert.equal(newer.status, 'update-available');
   assert.equal(newer.candidate, '99.0.0');
@@ -77,11 +77,11 @@ test('official source reads the release tag redirect and compares versions', asy
   );
 });
 test('a followed release page still yields its tag, and a rate-limited API response stays unavailable', async () => {
-  const source = 'https://github.com/zzAbel/dsh-lighthouse-expert/releases/latest';
+  const source = 'https://github.com/Tencent/dsh-lighthouse-expert/releases/latest';
   const followed = await checkUpdate(
     async () => ({
       status: 200,
-      url: 'https://github.com/zzAbel/dsh-lighthouse-expert/releases/tag/v99.0.0',
+      url: 'https://github.com/Tencent/dsh-lighthouse-expert/releases/tag/v99.0.0',
       headers: { get: () => null },
     }),
     source,
