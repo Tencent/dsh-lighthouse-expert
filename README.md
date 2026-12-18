@@ -31,7 +31,7 @@
 
 用户询问版本时，`lighthouse-plugin-update` Skill 调用 `lighthouse_check_update`。只查询版本与更新来源状态，不安装、不执行 shell、不上报任何 query。更新源不可用时返回 `unavailable`，不会认定已是最新版。
 
-正式更新源为 `https://github.com/zzAbel/dsh-lighthouse-expert/releases/latest`。插件从 GitHub 的重定向地址读取 Release 标签，与本地版本做 SemVer 比较（含 prerelease）：高于本地返回 `update-available`，否则返回 `up-to-date`。没有可识别的 Release 标签或请求失败时返回 `unavailable`。
+正式更新源为 `https://github.com/Tencent/dsh-lighthouse-expert/releases/latest`。插件从 GitHub 的重定向地址读取 Release 标签，与本地版本做 SemVer 比较（含 prerelease）：高于本地返回 `update-available`，否则返回 `up-to-date`。没有可识别的 Release 标签或请求失败时返回 `unavailable`。
 
 后台检查开关 `backgroundUpdateCheck` 默认为 `true`，最多每 24 小时检查一次，结果保存在 `${DSH_HOME:-~/.dsh}/lighthouse-expert/update-check.json`。手动检查可绕过间隔。后台不弹窗、不自动升级。
 
@@ -167,4 +167,11 @@ POST /lighthouse?action=revoke               → { auth }
 
 ## License
 
-[MIT](./LICENSE)
+本项目采用 [MIT](./LICENSE) 协议开源，版权归 Tencent 所有。完整源码见 GitHub 仓库 [Tencent/dsh-lighthouse-expert](https://github.com/Tencent/dsh-lighthouse-expert)，许可证原文见 [LICENSE](https://github.com/Tencent/dsh-lighthouse-expert/blob/master/LICENSE)。
+
+npm 分发的是插件安装包，包含编译后的 JavaScript、类型声明与运行所需资源；完整 TypeScript 源码以 GitHub 仓库为准。
+
+### 第三方声明
+
+- `lib/api-index/` 目录下的 API 索引（动作名、接口描述与 JSON Schema）由构建脚本 `scripts/build-api-index.mjs` 从 `tencentcloud-sdk-nodejs@4.1.344` 的 TypeScript 类型声明生成，属于对其元数据的转换与派生。原项目使用 **Apache License 2.0**，版权与许可证声明见 [NOTICE](./NOTICE)。
+- `tencentcloud-sdk-nodejs` 仅作为构建期依赖使用，不随本包分发；本包的 npm 依赖与运行时下载的 TCCLI 等 Python 组件均由客户侧从对应软件库获取。

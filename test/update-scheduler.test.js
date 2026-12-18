@@ -116,7 +116,7 @@ test('a restarted checker preserves the previous completed cache until its new c
   assert.equal(await updates.readCachedUpdate(f.statePath, f.now()), null);
 });
 
-test('official source defaults to the zzAbel GitHub release redirect', async () => {
+test('official source defaults to the Tencent GitHub release redirect', async () => {
   let requested;
   let init;
   await updates.checkUpdate(async (url, options) => {
@@ -124,7 +124,7 @@ test('official source defaults to the zzAbel GitHub release redirect', async () 
     init = options;
     throw new Error('offline');
   });
-  assert.equal(requested, 'https://github.com/zzAbel/dsh-lighthouse-expert/releases/latest');
+  assert.equal(requested, 'https://github.com/Tencent/dsh-lighthouse-expert/releases/latest');
   assert.equal(init.redirect, 'manual');
 });
 
