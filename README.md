@@ -167,7 +167,7 @@ POST /lighthouse?action=revoke               → { auth }
 
 ## License
 
-本项目采用 [MIT](./LICENSE) 协议开源，版权归 Tencent 所有。完整源码见 GitHub 仓库 [Tencent/dsh-lighthouse-expert](https://github.com/Tencent/dsh-lighthouse-expert)，许可证原文见 [LICENSE](https://github.com/Tencent/dsh-lighthouse-expert/blob/master/LICENSE)。
+本项目采用 [MIT](./LICENSE) 协议开源，版权归 Tencent 所有。完整源码见 GitHub 仓库 [Tencent/dsh-lighthouse-expert](https://github.com/Tencent/dsh-lighthouse-expert)，许可证原文见 [LICENSE](https://github.com/Tencent/dsh-lighthouse-expert/blob/main/LICENSE)。
 
 npm 分发的是插件安装包，包含编译后的 JavaScript、类型声明与运行所需资源；完整 TypeScript 源码以 GitHub 仓库为准。
 
