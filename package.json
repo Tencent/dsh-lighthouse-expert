@@ -1,6 +1,10 @@
 {
   "name": "dsh-lighthouse-expert",
-  "version": "0.6.4",
+  "version": "0.6.5",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Tencent/dsh-lighthouse-expert.git"
+  },
   "description": "🚀体验轻量云插件 — Tencent Cloud Lighthouse expert (connector + ops skills) for DeepSeek Harness",
   "type": "module",
   "main": "./lib/index.js",
@@ -19,7 +23,8 @@
     "cordis.patch.yml",
     "README.md",
     "LICENSE",
-    "NOTICE"
+    "NOTICE",
+    "LICENSES/Apache-2.0.txt"
   ],
   "keywords": [
     "dsh",
