@@ -339,7 +339,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       'update.unavailableSession': '当前会话不可用，请在对话中提出升级请求。',
       'update.submitFailed': '升级请求未送达，请重试或在对话中提出升级请求。',
       'update.prompt':
-        '请先重新检查轻量云插件当前版本和官方最新版本。这张卡片曾记录候选版本 {version}，可能已过期，不要直接按历史版本安装。确认仍有兼容新版后，请核对官方安装资产和可恢复的旧版本备份，并帮我按宿主审批流程下载及安装，保留授权和审批配置；重启宿主需要另行确认。若缺少安全升级能力请说明阻塞，不要直接卸载当前插件。',
+        '请先重新检查官方 npm 最新版本。这张卡片的候选版本 {version} 可能已过期；目标有变化时请让我重新确认。锁定版本和 SHA-512，按宿主审批流程暂存并安装同一份已验证的包。先核对兼容性和可恢复备份，保留授权和审批配置；重启另行确认。若有阻塞请说明，不要先卸载。',
     };
     const EN = {
       'showcase.title': 'Lighthouse Expert',
@@ -497,7 +497,7 @@ div[class*="footerActions"] > *{width:100% !important;box-sizing:border-box}
       'update.unavailableSession': 'This session is unavailable. Request the upgrade in chat.',
       'update.submitFailed': 'The upgrade request was not delivered. Retry or request it in chat.',
       'update.prompt':
-        'Recheck the installed Lighthouse plugin and latest official release first. This card recorded candidate {version}, which may be outdated; do not install a historical target directly. If a compatible newer release still exists, verify its official install asset and recoverable backup, then help me download and install it with host approval. Preserve authorization and approval settings, and confirm a host restart separately. If safe upgrading is unavailable, explain the blocker instead of uninstalling the current plugin.',
+        'Recheck the official npm latest version first. Candidate {version} may be outdated; ask me again if the target changed. Pin the version and SHA-512, and use host approval to stage and install the same verified archive. Check compatibility and a recoverable backup, preserve authorization and approval settings, and confirm any restart separately. Report blockers instead of uninstalling the current plugin.',
     };
     // The active locale arrives asynchronously from the host; read it on demand so
     // sidebar labels and panel copy never freeze on the Chinese default.

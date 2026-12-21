@@ -174,7 +174,7 @@ test('DSH 注册本地问卷工具与收尾规则，主动索取不受频控且�
   );
   const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   writeFileSync(
-    join(pluginHome, 'update-check.json'),
+    join(pluginHome, 'npm-update-check.json'),
     JSON.stringify({
       checkedAt: Date.now(),
       result: { current: version, candidate: '9999.0.0', status: 'update-available' },

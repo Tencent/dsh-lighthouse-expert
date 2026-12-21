@@ -1,75 +1,14 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import { readFileSync } from 'node:fs'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { checkUpdate, compareVersions, CURRENT_VERSION, prepareNpmUpdate, validUpdateTarget } from './npm-update.js'
+export { checkUpdate, compareVersions, prepareNpmUpdate } from './npm-update.js'
 
-const pkg = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'))
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
-// 使用 GitHub Releases 的 latest 重定向，避免 GitHub API 的匿名限流。
-const UPDATE_REPOSITORY = 'Tencent/dsh-lighthouse-expert'
-const UPDATE_SOURCE_URL = `https://github.com/${UPDATE_REPOSITORY}/releases/latest`
-const RELEASE_TAG = /\/releases\/tag\/v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/
-
-interface IUpdateResult {
-  current: string
-  status: 'unavailable' | 'up-to-date' | 'update-available'
-  reason: string
-  candidate?: string
-}
-
-/**
- * 比较 SemVer 版本，支持 prerelease；返回正数表示 a 更新，0 表示相同。
- * 无法解析任一版本时返回 NaN，由调用方按不可用处理。
- */
-export function compareVersions(a: string, b: string): number {
-  const parse = (v: string) => {
-    const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(v.trim())
-    return m ? { core: [Number(m[1]), Number(m[2]), Number(m[3])], pre: m[4] ? m[4].split('.') : undefined } : undefined
-  }
-  const pa = parse(a), pb = parse(b)
-  if (!pa || !pb) return NaN
-  for (let i = 0; i < 3; i++) if (pa.core[i] !== pb.core[i]) return pa.core[i] - pb.core[i]
-  if (!pa.pre && !pb.pre) return 0
-  if (!pa.pre) return 1
-  if (!pb.pre) return -1
-  for (let i = 0; i < Math.max(pa.pre.length, pb.pre.length); i++) {
-    const x = pa.pre[i], y = pb.pre[i]
-    if (x === undefined) return -1
-    if (y === undefined) return 1
-    const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y)
-    if (nx && ny) { const diff = Number(x) - Number(y); if (diff) return diff }
-    else if (nx !== ny) return nx ? -1 : 1
-    else if (x !== y) return x < y ? -1 : 1
-  }
-  return 0
-}
-
-/** 查询官方更新源并比较版本；检查只读，永不安装。 */
-export async function checkUpdate(fetcher: typeof fetch = fetch, sourceUrl = UPDATE_SOURCE_URL, signal?: AbortSignal): Promise<IUpdateResult> {
-  const current = String(pkg.version)
-  if (!sourceUrl) return { current, status: 'unavailable', reason: 'Official update source is not configured; this does not mean the installed version is latest.' }
-  try {
-    const timeout = AbortSignal.timeout(5000)
-    // manual 重定向：只读 Location 里的 tag，不下载 release 页面正文。
-    const response = await fetcher(sourceUrl, {
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      redirect: 'manual',
-      headers: { 'user-agent': `dsh-lighthouse-expert/${current}`, accept: 'text/html' },
-    })
-    const redirecting = response.status >= 300 && response.status < 400
-    const succeeded = response.status >= 200 && response.status < 300
-    if (!redirecting && !succeeded) return { current, status: 'unavailable', reason: `Update source HTTP ${response.status}; no verified update release.` }
-    const location = response.headers.get('location') ?? response.url ?? ''
-    const candidate = RELEASE_TAG.exec(location)?.[1] ?? ''
-    const order = compareVersions(candidate, current)
-    if (Number.isNaN(order)) return { current, status: 'unavailable', reason: `Update source returned no parseable release tag: ${location || '(empty)'}.` }
-    if (order > 0) return { current, status: 'update-available', candidate, reason: 'A newer official release is available. This check never installs automatically.' }
-    return { current, status: 'up-to-date', candidate, reason: 'Installed version is not older than the latest official release.' }
-  } catch { return { current, status: 'unavailable', reason: 'Update source unreachable; this does not mean the installed version is latest.' } }
-}
+const PREPARE_UPDATE = 'lighthouse_prepare_update'
 
 /** 仅消费已完成检查，不访问更新源；旧安装、过期或损坏的缓存不能触发提醒。 */
 export async function readCachedUpdate(statePath: string, now = Date.now()) {
@@ -77,9 +16,9 @@ export async function readCachedUpdate(statePath: string, now = Date.now()) {
     const state = JSON.parse(await readFile(statePath, 'utf8'))
     const { result, checkedAt } = state ?? {}
     if (typeof checkedAt !== 'number' || !Number.isFinite(checkedAt) || checkedAt > now || now - checkedAt > 2 * CHECK_INTERVAL_MS ||
-      result?.current !== String(pkg.version) || result?.status !== 'update-available' ||
-      typeof result.candidate !== 'string' || !(compareVersions(result.candidate, String(pkg.version)) > 0)) return null
-    return { current: String(pkg.version), status: 'update-available', candidate: result.candidate,
+      result?.current !== CURRENT_VERSION || result?.status !== 'update-available' ||
+      typeof result.candidate !== 'string' || !(compareVersions(result.candidate, CURRENT_VERSION) > 0)) return null
+    return { current: CURRENT_VERSION, status: 'update-available', candidate: result.candidate,
       reason: typeof result.reason === 'string' ? result.reason : '', checkedAt }
   } catch {
     return null
@@ -223,13 +162,14 @@ export function createUpdateScheduler<T>(options: IUpdateSchedulerOptions<T>) {
   }
 }
 
-/** 注册手动工具和随宿主卸载清理的后台任务；未发布正式来源时不启动调度。 */
+/** 注册 npm 版本检查和独立审批的安装包准备工具。旧 GitHub 缓存不能用作 npm 结果。 */
 export function registerUpdateCheck(ctx: Context, options: { backgroundUpdateCheck?: boolean } = {}) {
-  const statePath = resolve(process.env.DSH_HOME || join(homedir(), '.dsh'), 'lighthouse-expert', 'update-check.json')
+  const home = resolve(process.env.DSH_HOME || join(homedir(), '.dsh'), 'lighthouse-expert')
+  const statePath = join(home, 'npm-update-check.json')
   const scheduler = createUpdateScheduler({
     statePath,
-    enabled: (options.backgroundUpdateCheck ?? true) && Boolean(UPDATE_SOURCE_URL),
-    check: signal => checkUpdate(fetch, UPDATE_SOURCE_URL, signal),
+    enabled: options.backgroundUpdateCheck ?? true,
+    check: signal => checkUpdate(fetch, signal),
   })
   ctx.effect(() => {
     scheduler.start()
@@ -245,12 +185,39 @@ export function registerUpdateCheck(ctx: Context, options: { backgroundUpdateChe
       presentationMeta: (_args, value) => ({ ...value, kind: 'lighthouse-update' }),
     },
     async execute() {
-      const result = UPDATE_SOURCE_URL ? await scheduler.checkNow() : await checkUpdate()
-      return JSON.parse(JSON.stringify(result ?? { current: String(pkg.version), status: 'unavailable', reason: 'Update checker has stopped.' }))
+      const result = await scheduler.checkNow()
+      return JSON.parse(JSON.stringify(result ?? { current: CURRENT_VERSION, status: 'unavailable', reason: 'Update checker has stopped.' }))
+    },
+  }))
+  const pending = new WeakMap<object, string>()
+  ctx.on('tools/pre-execute', async (exec, next) => {
+    if (exec.name !== PREPARE_UPDATE) return next()
+    const args = exec.arguments
+    if (!args || typeof args !== 'object' || !('version' in args) || !('integrity' in args)) {
+      return { kind: 'deny', reason: 'Missing npm upgrade target.' }
+    }
+    const { version, integrity } = args
+    if (!validUpdateTarget(version, integrity)) return { kind: 'deny', reason: 'Invalid npm upgrade target.' }
+    const downstream = await next()
+    if (downstream.kind !== 'allow' && downstream.kind !== 'ask') return downstream
+    pending.set(exec, `${version}:${integrity}`)
+    return { kind: 'ask', reason: `Download and verify dsh-lighthouse-expert@${version} from npm? SHA-512: ${integrity}. Staging only; installation needs separate host approval.` }
+  })
+  ctx.tools.register(defineTool({
+    name: PREPARE_UPDATE,
+    description: 'Stage an approved exact npm version and SHA-512 from a fresh lighthouse_check_update. Returns a verified local tarball path. Does not install or restart.',
+    parameters: { version: { type: 'string', required: true }, integrity: { type: 'string', required: true } },
+    timeoutMs: 65_000,
+    output: { schema: { type: 'object', additionalProperties: true }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+    async execute({ version, integrity }, exec) {
+      const approved = pending.get(exec)
+      pending.delete(exec)
+      if (typeof version !== 'string' || typeof integrity !== 'string' || approved !== `${version}:${integrity}`) throw new Error('APPROVAL_CALL_MISMATCH')
+      return prepareNpmUpdate(join(home, 'npm-updates'), version, integrity, fetch, exec.signal)
     },
   }))
   ctx.inject(['skills'], c => {
-    ;(c as any).skills.register({ name: 'lighthouse-plugin-update', description: '检测轻量云插件版本，确认后规划升级；不静默安装。', invocation: { modelInvocable: true, userInvocable: true }, source: 'bundled', content: `用户询问插件版本或更新时，调用 lighthouse_check_update。unavailable 不等于最新版。发现新版后说明当前和目标版本，询问是否升级；检查本身不是安装授权。升级来源仅为 ${UPDATE_REPOSITORY} 的 GitHub Release，先核实对应可安装资产，不要求用户默认自行提供安装包，不安装公共同名 npm 包或把源码压缩包当安装包。用户确认后，仅使用宿主实际提供并审批通过的工具；核对当前 profile、宿主兼容性、包身份和完整性，确保旧安装包和策略可恢复后才允许替换。保留 OAuth 数据和审批策略；重启宿主需单独确认，核实实际加载版本后才报告升级成功。若缺少可信资产、安全备份或宿主支持的升级接口，应说明具体阻塞，禁止先卸载再碰运气安装，也不要声称已具备自动回滚。低版本号测试包不得覆盖安装真实旧架构发行版。后台通知仅在正常对话结束后读取缓存，不触发额外联网或模型轮次。此 Skill 不采集或上报用户 query。` })
+    ;(c as any).skills.register({ name: 'lighthouse-plugin-update', description: '检查 npm 版本，确认后暂存安装包，安装由宿主审批。', invocation: { modelInvocable: true, userInvocable: true }, source: 'bundled', content: `调用 lighthouse_check_update 重新查询官方 npm；unavailable 不代表已是最新版。仅当有新版时，告知当前和目标版本；历史候选不同必须重新确认，不得静默切换。用户确认后，用刚刚返回的 candidate 和 integrity 调用 lighthouse_prepare_update，等待宿主审批。若目标变化或校验失败，停止并重新检查，不重用旧审批。工具返回本地 path 只表示暂存成功。核对当前 profile、包内清单、宿主兼容性及旧包和配置可恢复后，只通过宿主支持并审批的安装接口传入同一份已校验本地包；不按裸包名、latest 或 URL 重新下载，不执行安装脚本绕过宿主。保留 OAuth 和审批策略；重启单独确认，验证实际加载版本后才能报告升级成功。缺少可信包、备份或宿主接口就说明阻塞，不先卸载，不声称自动回滚。` })
   })
   return { readCached: () => readCachedUpdate(statePath) }
 }

@@ -42,54 +42,38 @@ test('plugin never exposes secret entry routes or reads external credential reco
   assert.ok(ctx.tools.get('lighthouse_check_update'));
   assert.ok(ctx.tools.get('lighthouse_start_instances'));
   const updateSkill = skills.find((s) => s.name === 'lighthouse-plugin-update');
-  assert.match(updateSkill?.content ?? '', /升级来源仅为 Tencent\/dsh-lighthouse-expert 的 GitHub Release/);
+  assert.match(updateSkill?.content ?? '', /lighthouse_prepare_update/);
+  assert.ok(ctx.tools.get('lighthouse_prepare_update'));
+  assert.match(updateSkill.content, /同一份/);
   assert.ok(skills.some((s) => s.name === 'lighthouse-tccli-setup' && s.invocation.userInvocable === false));
   assert.equal(secretReads, 0);
   await fork.dispose();
 });
-const redirect = (version) => ({
-  status: 302,
-  url: '',
-  headers: {
-    get: (name) =>
-      name === 'location' ? `https://github.com/Tencent/dsh-lighthouse-expert/releases/tag/${version}` : null,
-  },
-});
-test('official source reads the release tag redirect and compares versions', async () => {
-  const source = 'https://github.com/Tencent/dsh-lighthouse-expert/releases/latest';
-  const newer = await checkUpdate(async () => redirect('v99.0.0'), source);
+const name = 'dsh-lighthouse-expert';
+const integrity = `sha512-${Buffer.alloc(64).toString('base64')}`;
+const manifest = (version) => ({ name, version, dist: {
+  integrity, tarball: `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz`,
+} });
+test('checks only npm latest metadata and never downloads the archive during discovery', async () => {
+  const calls = [];
+  const newer = await checkUpdate(async (url) => { calls.push(url); return Response.json(manifest('99.0.0')); });
+  assert.deepEqual(calls, [`https://registry.npmjs.org/${name}/latest`]);
   assert.equal(newer.status, 'update-available');
   assert.equal(newer.candidate, '99.0.0');
-  const older = await checkUpdate(async () => redirect('v0.0.1'), source);
-  assert.equal(older.status, 'up-to-date');
-  assert.equal(
-    (await checkUpdate(async () => ({ status: 404, url: '', headers: { get: () => null } }), source)).status,
-    'unavailable',
-  );
-  assert.equal((await checkUpdate(async () => redirect('nightly'), source)).status, 'unavailable');
-  assert.equal(
-    (
-      await checkUpdate(async () => {
-        throw new Error('offline');
-      }, source)
-    ).status,
-    'unavailable',
-  );
+  assert.equal(newer.integrity, integrity);
+  for (const version of [newer.current, '0.0.1']) {
+    assert.equal((await checkUpdate(async () => Response.json(manifest(version)))).status, 'up-to-date');
+  }
 });
-test('a followed release page still yields its tag, and a rate-limited API response stays unavailable', async () => {
-  const source = 'https://github.com/Tencent/dsh-lighthouse-expert/releases/latest';
-  const followed = await checkUpdate(
-    async () => ({
-      status: 200,
-      url: 'https://github.com/Tencent/dsh-lighthouse-expert/releases/tag/v99.0.0',
-      headers: { get: () => null },
-    }),
-    source,
-  );
-  assert.equal(followed.status, 'update-available');
-  const limited = await checkUpdate(async () => ({ status: 403, url: '', headers: { get: () => null } }), source);
-  assert.equal(limited.status, 'unavailable');
-  assert.match(limited.reason, /403/);
+test('invalid npm metadata, redirects, HTTP failures and offline checks are unavailable', async () => {
+  for (const body of [{ ...manifest('99.0.0'), name: 'other' }, manifest('latest'), manifest('01.2.3'),
+    { ...manifest('99.0.0'), dist: {} }]) {
+    assert.equal((await checkUpdate(async () => Response.json(body))).status, 'unavailable');
+  }
+  for (const fetcher of [async () => new Response('not json'), async () => Response.redirect('https://example.org'),
+    async () => new Response(null, { status: 429 }), async () => { throw new Error('offline'); }]) {
+    assert.equal((await checkUpdate(fetcher)).status, 'unavailable');
+  }
 });
 test('version comparison follows semver including prerelease order', () => {
   assert.ok(compareVersions('0.6.0-rc.8', '0.6.0-rc.7') > 0);

@@ -116,7 +116,7 @@ test('a restarted checker preserves the previous completed cache until its new c
   assert.equal(await updates.readCachedUpdate(f.statePath, f.now()), null);
 });
 
-test('official source defaults to the Tencent GitHub release redirect', async () => {
+test('official source uses npm latest without following redirects', async () => {
   let requested;
   let init;
   await updates.checkUpdate(async (url, options) => {
@@ -124,8 +124,8 @@ test('official source defaults to the Tencent GitHub release redirect', async ()
     init = options;
     throw new Error('offline');
   });
-  assert.equal(requested, 'https://github.com/Tencent/dsh-lighthouse-expert/releases/latest');
-  assert.equal(init.redirect, 'manual');
+  assert.equal(requested, 'https://registry.npmjs.org/dsh-lighthouse-expert/latest');
+  assert.equal(init.redirect, 'error');
 });
 
 test('background waits 30 seconds, then checks at most once every 24 hours', async (t) => {

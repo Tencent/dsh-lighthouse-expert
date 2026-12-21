@@ -4,18 +4,18 @@
 
 ## 安装与登录
 
-本文对应 **0.6.5**。[npm 包](https://www.npmjs.com/package/dsh-lighthouse-expert)分发可安装的编译产物，[GitHub](https://github.com/Tencent/dsh-lighthouse-expert) 提供完整源码。旧版 `0.6.4` 的更新检查仍指向临时仓库；不要依赖旧版提示来判断正式仓库是否有更新。
+本文对应 **0.6.6**。[npm 包](https://www.npmjs.com/package/dsh-lighthouse-expert)分发可安装的编译产物，[GitHub](https://github.com/Tencent/dsh-lighthouse-expert) 提供完整源码。`0.6.5` 及更早版本不会从 npm 检查更新：新版本发布后，可先通过 DSH 插件管理器手动升级一次；此后插件直接以 npm 为更新源。
 
 插件声明兼容 DSH `>=0.2.2-rc.3 <0.3.0`。以下示例使用 DSH `0.2.2-rc.3`，该版本的完整宿主要求 Node.js `>=24.9.0`。
 
 在 DSH WebUI 的插件安装框输入 `dsh-lighthouse-expert` 可按 npm 的 `latest` 安装；要复现本文版本，可用 CLI 指定版本：
 
 ```bash
-dsh plugin --profile web add dsh-lighthouse-expert@0.6.5
+dsh plugin --profile web add dsh-lighthouse-expert@0.6.6
 dsh web
 ```
 
-也可以把安装参数换成 `https://registry.npmjs.org/dsh-lighthouse-expert/-/dsh-lighthouse-expert-0.6.5.tgz`。安装完成后，从 WebUI 侧栏底部或对话中的登录卡开始授权；侧栏展示的是能力介绍和示例话术，不是账号权限清单。
+也可以把安装参数换成 `https://registry.npmjs.org/dsh-lighthouse-expert/-/dsh-lighthouse-expert-0.6.6.tgz`。安装完成后，从 WebUI 侧栏底部或对话中的登录卡开始授权；侧栏展示的是能力介绍和示例话术，不是账号权限清单。
 
 - **已有兼容 TCCLI**：直接登录；登录过期时重新登录。凭据由 TCCLI 在插件专属 profile 管理，侧栏可退出授权，不使用用户默认的云凭据 profile。
 - **需要安装 TCCLI**：点击“安装并授权”。插件按哈希安装锁定的 TCCLI `3.1.208.1`，优先使用宿主 Python 3.10–3.12 的 `venv`，自行引导安装 pip。宿主环境不可用或依赖安装失败时，可回退至校验过的私有 Python 3.12。自动安装支持 Linux/macOS；私有 Python 支持 x64/arm64，需要可写、可执行的插件目录以及 `curl`、`tar`。Python 和软件包分别从可达的上游站点或候选镜像下载，不修改系统 PATH。
@@ -45,10 +45,11 @@ dsh web
 
 ## 更新检查与升级
 
-`lighthouse_check_update` 只检查版本，不安装、不执行 shell、不发送用户提问。它读取[正式仓库最新 Release](https://github.com/Tencent/dsh-lighthouse-expert/releases/latest) 的重定向标签，与安装版本比较；可比较预发布版本号，但不枚举所有预发布版。检查失败或标签不可解析时返回 `unavailable`，不是“已经是最新版”。DSH 插件管理器另行读取 npm 版本清单；两者不是同一个更新源。
+`lighthouse_check_update` 只读取[官方 npm 的 latest 元数据](https://registry.npmjs.org/dsh-lighthouse-expert/latest)，核对包名、版本、tarball 地址和 SHA-512，再与本地版本比较。检查不下载安装包、不执行 shell、不发送用户提问；网络或元数据异常返回 `unavailable`，不会误报“已是最新版”。
 
-- **后台提醒**：默认开启，后台尝试间隔至少 24 小时，状态保存在 `${DSH_HOME:-~/.dsh}/lighthouse-expert/update-check.json`。只有可见主会话正常结束、48 小时内的缓存匹配当前版本且有更新时，才可能显示轮末卡；历史回放、报错或取消不触发。“稍后提醒”和“忽略此版本”针对当前版本与候选版本的组合，偏好保存在浏览器本地。
-- **手动检查**：可绕过后台间隔；结果卡不受轮末条件限制，不提供“稍后/忽略”。“让 Agent 升级”只将请求加入会话队列。Agent 还需核验正式 Release 的可安装资产、宿主兼容性和恢复条件，并取得审批；重启另行确认。仅发布标签可以发现新版，但不能代替安装包。
+- **后台提醒**：默认开启，尝试间隔至少 24 小时；新缓存位于 `${DSH_HOME:-~/.dsh}/lighthouse-expert/npm-update-check.json`，不复用旧 GitHub 缓存。只有可见主会话正常结束、48 小时内的缓存匹配当前版本且有更新时才提示；历史回放、报错或取消不触发。
+- **手动升级**：手动检查可绕过后台间隔。“让 Agent 升级”只提交会话请求。Agent 重新检查并确认目标后，`lighthouse_prepare_update` 申请宿主审批，复核 `latest` 与精确版本的元数据，从官方 npm 下载，并对实际包字节校验 `dist.integrity`。版本或摘要变化时停止，重新确认；不会切换到新的 `latest` 继续安装。
+- **安装与重启**：校验成功的 `.tgz` 暂存于插件数据目录的 `npm-updates/`。暂存不等于安装；核对兼容性和恢复条件后，由宿主审批安装同一份本地包，不能按包名重新下载。宿主不支持时停止并说明原因。重启另行确认，以实际加载版本判断升级是否成功。
 
 ## 配置
 
@@ -102,11 +103,11 @@ npx @deepseek-ai/dsh@0.2.2-rc.3 web
 
 贡献说明见 [CONTRIBUTING.md](https://github.com/Tencent/dsh-lighthouse-expert/blob/main/CONTRIBUTING.md)。
 
-## 发布到 npm 和 GitHub Releases
+## 发布到 npm
 
-两个渠道共享一份发布物，而不是分别构建。维护者应先确认版本号尚未占用、源码已定稿并通过 `npm run check`，再执行一次 `npm pack`；`prepack` 会重建 `lib/` 并执行发布检查。检查包内的 `package.json`、`LICENSE`、`NOTICE` 和 README 后，从本机将**该 `.tgz`** 发布到公共 npm registry。
+先确认版本号未占用、源码已定稿并通过 `npm run check`，再执行 `npm pack`。检查包内的 `package.json`、`LICENSE`、`NOTICE` 和 README 后，将这份 `.tgz` 发布到官方 npm registry 的 `latest`，复核线上版本及 `dist.integrity` 与本地包一致。仅发布到 `next` 等其他标签不会触发插件更新提醒。
 
-在 GitHub 为相同源码提交创建 `v<版本>` 标签和正式 Release，上传**同一个 `.tgz`**，在发布说明中链接对应的 npm 版本页。最后核对 npm 的 `dist.integrity` 与附件的 SHA-512 一致。GitHub 自动生成的源码压缩包不是可安装插件包；此流程不依赖 GitHub Actions 或 Deployments 环境。
+GitHub Release 和附件不是 0.6.6 及以后版本发现或安装更新的前提。若要让 **0.6.5 的旧对话卡**也能发现和安装 0.6.6，可为 `v0.6.6` 建立一次过渡 Release，附上同一份 npm 安装包；否则请引导旧用户从 DSH 插件管理器升级。
 
 ## License
 

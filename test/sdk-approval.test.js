@@ -38,6 +38,19 @@ test('write approval shows the real region, target and parameters instead of the
   await fork.dispose();
 });
 
+test('preparing an npm update requires approval for that version and digest and preserves host denials', async (t) => {
+  const { ctx, fork } = await fixture({ backgroundUpdateCheck: false });
+  t.after(() => fork.dispose());
+  const args = { version: '99.0.0', integrity: `sha512-${Buffer.alloc(64).toString('base64')}` };
+  const exec = { name: 'lighthouse_prepare_update', arguments: args, signal: new AbortController().signal };
+  const denied = { kind: 'deny', reason: 'Host policy' };
+  assert.equal(await gate(ctx, exec, denied), denied);
+  const ask = await gate(ctx, exec);
+  assert.equal(ask.kind, 'ask');
+  assert.ok(ask.reason.includes(args.version) && ask.reason.includes(args.integrity));
+  await assert.rejects(ctx.tools.get(exec.name).execute({ ...args, version: '99.0.1' }, exec), /APPROVAL/);
+});
+
 test('read calls are not turned into approval requests', async () => {
   const { ctx, fork } = await fixture({});
   const decision = await gate(ctx, {

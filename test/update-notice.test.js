@@ -350,6 +350,8 @@ test('a historical card explicitly requests fresh verification instead of orderi
     .props.onClick();
   assert.match(h.prompts[0][0][0].text, /先重新检查/);
   assert.match(h.prompts[0][0][0].text, /可能已过期/);
+  assert.match(h.prompts[0][0][0].text, /npm/);
+  assert.match(h.prompts[0][0][0].text, /重新确认/);
   assert.doesNotMatch(h.prompts[0][0][0].text, /升级到 0.2.0/);
 });
 
