@@ -4,18 +4,18 @@
 
 ## 安装与登录
 
-本文对应 **0.6.6**。[npm 包](https://www.npmjs.com/package/dsh-lighthouse-expert)分发可安装的编译产物，[GitHub](https://github.com/Tencent/dsh-lighthouse-expert) 提供完整源码。`0.6.5` 及更早版本不会从 npm 检查更新：新版本发布后，可先通过 DSH 插件管理器手动升级一次；此后插件直接以 npm 为更新源。
+本文对应 **0.6.7**。[npm 包](https://www.npmjs.com/package/dsh-lighthouse-expert)分发可安装的编译产物，[GitHub](https://github.com/Tencent/dsh-lighthouse-expert) 提供完整源码。`0.6.5` 及更早版本不会从 npm 检查更新：新版本发布后，可先通过 DSH 插件管理器手动升级一次；此后插件直接以 npm 为更新源。
 
 插件声明兼容 DSH `>=0.2.2-rc.3 <0.3.0`。以下示例使用 DSH `0.2.2-rc.3`，该版本的完整宿主要求 Node.js `>=24.9.0`。
 
 在 DSH WebUI 的插件安装框输入 `dsh-lighthouse-expert` 可按 npm 的 `latest` 安装；要复现本文版本，可用 CLI 指定版本：
 
 ```bash
-dsh plugin --profile web add dsh-lighthouse-expert@0.6.6
+dsh plugin --profile web add dsh-lighthouse-expert@0.6.7
 dsh web
 ```
 
-也可以把安装参数换成 `https://registry.npmjs.org/dsh-lighthouse-expert/-/dsh-lighthouse-expert-0.6.6.tgz`。安装完成后，从 WebUI 侧栏底部或对话中的登录卡开始授权；侧栏展示的是能力介绍和示例话术，不是账号权限清单。
+也可以把安装参数换成 `https://registry.npmjs.org/dsh-lighthouse-expert/-/dsh-lighthouse-expert-0.6.7.tgz`。安装完成后，从 WebUI 侧栏底部或对话中的登录卡开始授权；侧栏展示的是能力介绍和示例话术，不是账号权限清单。
 
 - **已有兼容 TCCLI**：直接登录；登录过期时重新登录。凭据由 TCCLI 在插件专属 profile 管理，侧栏可退出授权，不使用用户默认的云凭据 profile。
 - **需要安装 TCCLI**：点击“安装并授权”。插件按哈希安装锁定的 TCCLI `3.1.208.1`，优先使用宿主 Python 3.10–3.12 的 `venv`，自行引导安装 pip。宿主环境不可用或依赖安装失败时，可回退至校验过的私有 Python 3.12。自动安装支持 Linux/macOS；私有 Python 支持 x64/arm64，需要可写、可执行的插件目录以及 `curl`、`tar`。Python 和软件包分别从可达的上游站点或候选镜像下载，不修改系统 PATH。
