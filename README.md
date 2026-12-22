@@ -1,116 +1,99 @@
-# dsh-lighthouse-expert（轻量应用服务器专家）
+# 轻量应用服务器专家
 
-轻量应用服务器专家是面向 [DeepSeek Harness](https://deepseek-harness.github.io/deepseek-harness/)（DSH）的腾讯云轻量应用服务器（Lighthouse）插件。在 DSH 中，可通过对话查询和管理腾讯云轻量应用服务器。例如：“列出广州地域的实例”“看看这台实例最近一天的 CPU 和内存”“给这台实例添加防火墙规则”。查询云资源需要登录；修改资源还需要宿主审批。
+**简体中文** · [English](./README.en.md) ｜ [npm](https://www.npmjs.com/package/dsh-lighthouse-expert) · [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)
 
-## 安装与登录
+`dsh-lighthouse-expert` 是你在 [DeepSeek Harness（DSH）](https://deepseek-harness.github.io/deepseek-harness/) 中的**上云专家助手**。用自然语言告诉它你想做什么，它就能帮你在腾讯云轻量应用服务器（Lighthouse）上部署应用、执行任务和排查问题。
 
-本文对应 **0.6.7**。[npm 包](https://www.npmjs.com/package/dsh-lighthouse-expert)分发可安装的编译产物，[GitHub](https://github.com/Tencent/dsh-lighthouse-expert) 提供完整源码。`0.6.5` 及更早版本不会从 npm 检查更新：新版本发布后，可先通过 DSH 插件管理器手动升级一次；此后插件直接以 npm 为更新源。
+比如，你可以先说“帮我把这个网站部署到广州的服务器上，配好域名和 HTTPS”，上线后再接着说“运行服务器上的日志分析脚本，看看今天哪些页面访问量最高”。
 
-插件声明兼容 DSH `>=0.2.2-rc.3 <0.3.0`。以下示例使用 DSH `0.2.2-rc.3`，该版本的完整宿主要求 Node.js `>=24.9.0`。
+插件通过腾讯云账号授权访问资源。修改资源前，DSH 会请你核对并批准操作。
 
-在 DSH WebUI 的插件安装框输入 `dsh-lighthouse-expert` 可按 npm 的 `latest` 安装；要复现本文版本，可用 CLI 指定版本：
+## 核心特性
+
+- **管理云资源。** 查看实例状态，创建系统盘快照，调整防火墙规则。还可以在 DNSPod 中查看和添加域名解析记录，为网站配置 HTTPS 证书并检查证书到期时间。
+- **部署应用。** 按地域选择服务器，部署网站或后端服务，开放所需端口，并验证能否通过域名访问。
+- **执行云上任务。** 在指定服务器上远程执行命令或运行已有脚本，批量处理文件、汇总数据或生成报表。执行结果可以直接在对话中查看。
+- **排查运行问题。** 网站访问变慢时，先查看 CPU、内存和带宽的变化，再对照同一时段的服务日志排查原因。
+- **接入自己的 DSH 工作流。** 你可以把部署前的检查步骤写成自定义技能（Skill），让 DSH 调用插件工具，逐项检查实例是否正常运行、443 端口是否放行、HTTPS 证书是否即将到期。
+
+## 快速上手
+
+示例使用 DSH `0.2.2-rc.3`，该版本的完整宿主要求 Node.js `>=24.9.0`。插件自身要求 Node.js `>=22`，声明兼容 DSH `>=0.2.2-rc.3 <0.3.0`。还没有 DSH？从[宿主快速入门](https://deepseek-harness.github.io/deepseek-harness/guide/quickstart)开始。
+
+**1. 安装插件。** 在 DSH WebUI 插件管理器中输入 `dsh-lighthouse-expert`；或在已有 `dsh` 命令的机器上安装指定版本，并启动 WebUI：
 
 ```bash
 dsh plugin --profile web add dsh-lighthouse-expert@0.6.7
 dsh web
 ```
 
-也可以把安装参数换成 `https://registry.npmjs.org/dsh-lighthouse-expert/-/dsh-lighthouse-expert-0.6.7.tgz`。安装完成后，从 WebUI 侧栏底部或对话中的登录卡开始授权；侧栏展示的是能力介绍和示例话术，不是账号权限清单。
+**2. 登录腾讯云。** 从 WebUI 侧栏或对话登录卡发起 OAuth 授权。插件使用专属 TCCLI profile，不需要填写云密钥。如果没有兼容的 TCCLI（`>=3.1.208.1`），Linux/macOS 宿主可选择“安装并授权”。在远程宿主上，请用自己的浏览器打开卡片中的官方链接，将验证码填回卡片，不要发到对话里。
 
-- **已有兼容 TCCLI**：直接登录；登录过期时重新登录。凭据由 TCCLI 在插件专属 profile 管理，侧栏可退出授权，不使用用户默认的云凭据 profile。
-- **需要安装 TCCLI**：点击“安装并授权”。插件按哈希安装锁定的 TCCLI `3.1.208.1`，优先使用宿主 Python 3.10–3.12 的 `venv`，自行引导安装 pip。宿主环境不可用或依赖安装失败时，可回退至校验过的私有 Python 3.12。自动安装支持 Linux/macOS；私有 Python 支持 x64/arm64，需要可写、可执行的插件目录以及 `curl`、`tar`。Python 和软件包分别从可达的上游站点或候选镜像下载，不修改系统 PATH。
-- **远程或无头宿主**：在 WebUI 提供的官方授权链接完成登录，优先将验证码输入授权卡。不要把验证码、密钥或令牌发到聊天里。插件虽支持转交已经贴入对话的验证码，但这不能将它从会话记录中移除。完成登录后重新发起原操作，写入仍需审批。
+**3. 发起第一次查询。** 授权后，在对话中输入：
 
-## 工具与能力
+> 列出默认地域的轻量应用服务器，按运行状态汇总。
 
-`src/cloud-core/capabilities.json` 定义 **61 个固定业务工具**，以 `lighthouse_{name}` 注册。工具在插件启动时注册，执行云调用时检查授权。固定工具覆盖实例、地域、磁盘、配额、防火墙、快照、告警、远程命令、DNSPod 域名解析和 SSL 证书等。固定清单不含下单、支付、实例销毁、重装、密码重置和快照回滚；购买引导只提供国内站链接，不需要云授权。
+每次查询一个地域。要查其他地域，直接在提问时指定地域名称即可。要看实例名称和 ID，再问“列出第 1 页明细”。默认配置即可查询和管理云资源，无需先编辑配置文件。
 
-| 工具 | 用法与边界 |
-|---|---|
-| `lighthouse_list_instances` | 一次查配置地域或显式指定的一个地域；默认返回状态摘要，传 `detailPage` 可查看该地域的分页明细。单地域结果不代表整个账号。 |
-| `lighthouse_list_cloud_tools` | 登录后查看本地固定能力及输入参数；不是当前账号逐项授权的 API 列表。 |
-| `lighthouse_infra_search_apis`、`lighthouse_infra_describe_api` | 查询随包发布的 SDK API 索引；不联网、不需要云授权。 |
-| `lighthouse_infra_read_api`、`lighthouse_infra_call_api` | 按索引中精确的服务、版本、动作和请求 schema 调用云 API。执行受 OAuth 权限、只读配置及宿主策略限制。 |
+## 使用示例
 
-### 审批、结果与监控
+在实例列表中选定目标后，可以继续问：
 
-- 固定工具按清单标识读写；动态工具先匹配固定映射，其余按动作名规则分类。判为只读的操作可直接执行；写入、敏感或未分类操作向宿主请求审批。已有的拒绝不会变成允许。`readonly: true` 拒绝云写入并禁用通用 `lighthouse_infra_call_api`；动态只读查询请用 `lighthouse_infra_read_api`。
-- 动态请求的服务、版本、动作与业务参数分开传递；不要在 `params` 中传入凭据。审批摘要及动态结果按敏感字段名脱敏。云传输失败包装为 `CLOUD_API_<错误码>` 或 `CLOUD_API_FAILED`；本地校验、未授权及只读拒绝有各自的返回。成功结果可含业务数据和远程命令输出，不要把它们当作可公开的日志。
-- 插件不会因结果不确定而重复提交云写入。已取得 `InvocationId` 或 `PolicyId` 时应按 ID 复查；首次提交即超时可能没有 ID，不要假定操作未发生。
-- 云监控命名空间为 `QCE/LIGHTHOUSE`。CPU、内存、入/出带宽、磁盘利用率、出带宽使用率共六项；请求窗口上限为 30 天，其中 CPU 和出带宽使用率单次最多 5 天。超限按指标返回失败，其余指标仍可能成功。缺失点不补零，也不据此推断宕机或 OOM。流量包另用 `lighthouse_describe_instances_traffic_packages` 查询；实例内自检经 TAT 执行，需要审批。
+| 任务 | 对话示例 |
+| --- | --- |
+| 排查负载 | “这台实例过去 24 小时的 CPU 和内存使用率如何？哪些时段负载最高？” |
+| 部署前备份 | “为这台实例的系统盘创建快照。”在审批卡中核对目标后确认，再问“这个快照现在是什么状态？” |
+| 检查 HTTPS 是否可访问 | “列出这台实例的防火墙规则，看看是否已允许入站 TCP 443。” |
 
-### 专家技能
+### 开发者接口
 
-随包提供 8 个业务技能：实例、防火墙、快照、监控、应用部署、远程命令、DNSPod 域名解析、HTTPS 证书。另有安装授权和更新检查两个辅助技能。内容随插件发行，不在使用时另行下载。对高风险操作，专家规则要求先核实目标、再次确认、执行后复查。证书续期取决于方案：Let’s Encrypt 支持自动续期；已有证书和腾讯云免费 DV 证书不由插件自动续期。
+DSH 工具 `lighthouse_list_instances` 接收以下参数。省略 `detailPage` 返回单地域摘要；传 `1` 查看第一页，最多 10 台实例。这是工具参数，不是终端命令。
 
-## 更新检查与升级
+```json
+{ "region": "ap-guangzhou", "detailPage": 1 }
+```
 
-`lighthouse_check_update` 只读取[官方 npm 的 latest 元数据](https://registry.npmjs.org/dsh-lighthouse-expert/latest)，核对包名、版本、tarball 地址和 SHA-512，再与本地版本比较。检查不下载安装包、不执行 shell、不发送用户提问；网络或元数据异常返回 `unavailable`，不会误报“已是最新版”。
+插件还提供受 DSH 连接鉴权保护的同源面板接口。在已连接的 WebUI 中请求 `GET /lighthouse?action=status`，可读取腾讯云授权状态 `auth` 和只读标志 `connection.readonly`。HTTP 200 不等于云账号已授权，应判断 `auth === 'authorized'`。完整的工具定义见[固定业务工具清单](./src/cloud-core/capabilities.json)，面板请求与响应见[路由实现](./src/local-api.ts)。
 
-- **后台提醒**：默认开启，尝试间隔至少 24 小时；新缓存位于 `${DSH_HOME:-~/.dsh}/lighthouse-expert/npm-update-check.json`，不复用旧 GitHub 缓存。只有可见主会话正常结束、48 小时内的缓存匹配当前版本且有更新时才提示；历史回放、报错或取消不触发。
-- **手动升级**：手动检查可绕过后台间隔。“让 Agent 升级”只提交会话请求。Agent 重新检查并确认目标后，`lighthouse_prepare_update` 申请宿主审批，复核 `latest` 与精确版本的元数据，从官方 npm 下载，并对实际包字节校验 `dist.integrity`。版本或摘要变化时停止，重新确认；不会切换到新的 `latest` 继续安装。
-- **安装与重启**：校验成功的 `.tgz` 暂存于插件数据目录的 `npm-updates/`。暂存不等于安装；核对兼容性和恢复条件后，由宿主审批安装同一份本地包，不能按包名重新下载。宿主不支持时停止并说明原因。重启另行确认，以实际加载版本判断升级是否成功。
+### 可选配置
 
-## 配置
+如需调整默认值，在目标 Web profile 的 `cordis.patch.yml` 中设置插件 ID `lighthouse-expert` 对应的 `config`。覆盖 `config` 会替换整个字段，请保留其他自定义项。
 
-| 配置 | 默认值 | 作用 |
-|---|---|---|
-| `readonly` | `false` | 在插件本地拒绝云写入；动态查询使用只读工具。 |
-| `timeoutMs` | `20000` | 云业务请求预算（毫秒），不是安装、登录等所有流程的总时限。 |
-| `region` | `ap-guangzhou` | 未指定地域时使用的默认值。 |
-| `backgroundUpdateCheck` | `true` | 开关后台版本检查；不禁用手动检查。 |
+| 配置项 | 默认值 | 用途 |
+| --- | --- | --- |
+| `region` | `ap-guangzhou` | 请求未指定地域时使用的地域。 |
+| `readonly` | `false` | 设为 `true` 可禁止云写入；只读查询仍需登录腾讯云。 |
+| `timeoutMs` | `20000` | 单次云业务请求的时间预算，单位为毫秒。 |
+| `backgroundUpdateCheck` | `true` | 是否在后台检查 npm 新版本；不影响手动检查。 |
 
-在目标 DSH profile 的 `cordis.patch.yml` 中按 `id: lighthouse-expert` 覆盖条目。只覆盖提供的顶层字段；提供 `config` 时替换整个 `config` 值，不递归合并。请在同一处保留其他需要的自定义配置。
+## 项目结构
 
-## 面板 HTTP 接口
+| 路径 | 从这里了解什么 |
+| --- | --- |
+| `src/index.ts`、`src/local-api.ts` | DSH 工具注册、写入审批和面板 HTTP 路由。 |
+| `src/cloud-core/`、`src/adapters/dsh/` | TCCLI 授权与云调用、固定工具、动态 API 与 DSH 的对接。 |
+| `client/` | WebUI 侧栏、登录流程和对话结果卡片。 |
+| `skills/`、`setup/`、`generated/` | 业务技能、安装授权引导、专家提示及安装依赖锁文件。 |
+| `scripts/`、`test/` | API 索引生成、发布检查与自动化测试。 |
 
-路径是 `/lighthouse`，用查询参数 `action` 分派。接口受宿主连接鉴权保护；下列四个 POST **均须**携带 `X-Lighthouse-Action: 1`，否则返回 403。除 `intro` 外均返回 JSON。
+## 参与贡献
 
-| 方法 | `action` | 请求与响应 |
-|---|---|---|
-| GET | `status`（默认） | 当前宿主返回 `auth`、`connection`、`telemetry`。`auth` 为状态字符串，不是布尔值。 |
-| GET | `list` | 成功返回 `auth`、`instances`、`markdown`、`note`、`failedRegions`；部分地域失败不等于没有实例。未授权时可返回 HTTP 200 和登录引导，没有 `instances`。 |
-| GET | `tools` | 返回 `{auth, tools}`。未授权时列表为空；授权后是带 `interactionType`、`inputSchema` 的固定清单。 |
-| GET / HEAD | `intro` | 需 `lang=zh` 或 `lang=en`；返回 `image/webp`，HEAD 仅返回响应头。 |
-| GET | `update-status` | `{update}`：只读缓存，无可用更新记录时为 `null`。 |
-| GET | `telemetry-status` | 返回 `enabled`、`configured`、`revision`，分别表示使用偏好、配置是否就绪及偏好修订号。 |
-| POST | `auth-start` | 可传 `remote=1`；可选 JSON `{telemetryEnabled, telemetryRevision}`。返回 `{flowId, authorizeUrl}`，URL 初始可为 `null`。偏好冲突返回 409。 |
-| POST | `auth-code` | JSON `{flowId, code}`；返回授权轮询状态，不回显验证码。 |
-| GET | `auth-status` | 查询参数 `flowId`；返回 `status`，可同时返回 `phase`、`progress`、`awaitingCode`、`authorizeUrl`、`message`。 |
-| POST | `auth-cancel` | 查询参数 `flowId`；返回 `{status: "cancelled"}`，只有匹配且待处理的任务才会被中止。 |
-| POST | `revoke` | 登出插件专属 profile；成功返回 `{auth: "unauthorized"}`。 |
-
-## 本地开发
-
-在仓库根目录，使用 Node.js 24.9+ 和 npm 安装锁定的开发依赖。使用 DSH 的 Web profile 调试；如需和日常环境隔离，可在单独的终端设置独立的 `DSH_HOME` 后再运行下面的宿主命令。
+从源码仓库根目录运行：
 
 ```bash
-npm ci --legacy-peer-deps=false
+npm ci
 npm run check
+```
+
+`check` 依次执行 TypeScript 类型检查、构建（包括生成 API 索引）和 Node.js 单元测试。要在 WebUI 中体验本地改动，构建后从同一目录加载插件：
+
+```bash
 npx @deepseek-ai/dsh@0.2.2-rc.3 plugin --profile web add "$PWD"
 npx @deepseek-ai/dsh@0.2.2-rc.3 web
 ```
 
-首次完整构建使用 `npm run build`，它会编译 TypeScript 并生成 API 索引。开发时可再运行 `npx tsc -p tsconfig.json --watch` 监听 TypeScript；改动索引输入后要重新完整构建，改完重启开发宿主。`dev-cordis.yml` 仅用于 host 侧快速验证，使用时把其中的 `name` 改为本地 `lib/index.js` 的绝对路径。
+修改工具行为时，请在 `test/` 中补充对应测试；修改专家技能时，请直接编辑 `skills/` 或 `setup/` 中的源文件。在拉取请求中说明用户会看到什么变化、你如何验证。请勿提交凭据或私有资源信息。详见[贡献指南](./CONTRIBUTING.md)。
 
-| 目录 | 用途 |
-|---|---|
-| `src/` | 宿主入口、HTTP 路由、DSH 适配、云操作与遥测 |
-| `client/` | WebUI 的侧栏、对话卡片和介绍图资源 |
-| `skills/`、`setup/`、`generated/` | 业务技能、授权引导、专家提示及 Python 安装锁文件 |
-| `scripts/`、`test/` | 构建与发布检查、自动化测试 |
-| `lib/` | 构建生成的 JavaScript、类型声明和 API 索引，不是原始 TypeScript 源码 |
+## 许可证
 
-贡献说明见 [CONTRIBUTING.md](https://github.com/Tencent/dsh-lighthouse-expert/blob/main/CONTRIBUTING.md)。
-
-## 发布到 npm
-
-先确认版本号未占用、源码已定稿并通过 `npm run check`，再执行 `npm pack`。检查包内的 `package.json`、`LICENSE`、`NOTICE` 和 README 后，将这份 `.tgz` 发布到官方 npm registry 的 `latest`，复核线上版本及 `dist.integrity` 与本地包一致。仅发布到 `next` 等其他标签不会触发插件更新提醒。
-
-GitHub Release 和附件不是 0.6.6 及以后版本发现或安装更新的前提。若要让 **0.6.5 的旧对话卡**也能发现和安装 0.6.6，可为 `v0.6.6` 建立一次过渡 Release，附上同一份 npm 安装包；否则请引导旧用户从 DSH 插件管理器升级。
-
-## License
-
-本项目由 Tencent 以 [MIT 许可证](https://github.com/Tencent/dsh-lighthouse-expert/blob/main/LICENSE) 开源。GitHub 提供[完整源码](https://github.com/Tencent/dsh-lighthouse-expert)，npm 提供编译后的 JavaScript、类型声明、浏览器端代码及运行资源。
-
-`lib/api-index/` 中的动作、接口描述和 JSON Schema 由 `scripts/build-api-index.mjs` 从 `tencentcloud-sdk-nodejs@4.1.344` 的 TypeScript 声明生成。SDK 本体是构建期依赖，不随包捆绑；派生索引随包分发。其 Apache License 2.0 来源及转换说明见包内 `NOTICE` 或[仓库中的 NOTICE](https://github.com/Tencent/dsh-lighthouse-expert/blob/main/NOTICE)。
+本项目采用 [MIT 许可证](./LICENSE)。随包分发的 `lib/api-index/` 由 `tencentcloud-sdk-nodejs@4.1.344` 的类型声明生成；SDK 仅用于构建，不随插件分发。再分发派生索引时，请保留[第三方声明](./NOTICE)及 [Apache License 2.0 全文](./LICENSES/Apache-2.0.txt)。
