@@ -23,7 +23,7 @@
 **1. 安装插件。** 在 DSH WebUI 插件管理器中输入 `dsh-lighthouse-expert`；或在已有 `dsh` 命令的机器上安装指定版本，并启动 WebUI：
 
 ```bash
-dsh plugin --profile web add dsh-lighthouse-expert@0.6.7
+dsh plugin --profile web add dsh-lighthouse-expert@0.6.8
 dsh web
 ```
 

@@ -23,7 +23,7 @@ These examples use DSH `0.2.2-rc.3`. The full DSH host for this release requires
 **1. Install the plugin.** Enter `dsh-lighthouse-expert` in the plugin manager in the DSH WebUI. If the `dsh` command is already available on your machine, you can also install the pinned version and start the WebUI from the terminal.
 
 ```bash
-dsh plugin --profile web add dsh-lighthouse-expert@0.6.7
+dsh plugin --profile web add dsh-lighthouse-expert@0.6.8
 dsh web
 ```
 
