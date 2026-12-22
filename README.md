@@ -1,6 +1,6 @@
-# dsh-lighthouse-expert
+# dsh-lighthouse-expert（轻量应用服务器专家）
 
-在 [DeepSeek Harness](https://deepseek-harness.github.io/deepseek-harness/)（DSH）中，通过对话查询和管理腾讯云轻量应用服务器（Lighthouse）。例如：“列出广州地域的实例”“看看这台实例最近一天的 CPU 和内存”“给这台实例添加防火墙规则”。查询云资源需要登录；修改资源还需要宿主审批。
+轻量应用服务器专家是面向 [DeepSeek Harness](https://deepseek-harness.github.io/deepseek-harness/)（DSH）的腾讯云轻量应用服务器（Lighthouse）插件。在 DSH 中，可通过对话查询和管理腾讯云轻量应用服务器。例如：“列出广州地域的实例”“看看这台实例最近一天的 CPU 和内存”“给这台实例添加防火墙规则”。查询云资源需要登录；修改资源还需要宿主审批。
 
 ## 安装与登录
 
