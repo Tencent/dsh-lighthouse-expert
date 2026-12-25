@@ -108,9 +108,11 @@ export function apply(ctx: Context, config: Config): void {
   // `debug.on` mirrors the exact wire payload locally; normal delivery still happens.
   const telemetry = createTelemetry({ home: telemetryHome, appVersion: version, appKey: BEACON_PUBLIC_APP_KEY,
     ...(existsSync(join(telemetryHome, 'debug.on')) ? { debugFile: join(telemetryHome, 'debug.jsonl') } : {}) })
-  const observation = registerTelemetry(ctx, telemetry.record, telemetry.captureAssessmentEpoch)
+  let activeAuth: ReturnType<typeof createTccli> | undefined
+  const observation = registerTelemetry(ctx, telemetry.record, telemetry.captureAssessmentEpoch, () => activeAuth?.getAccountIdentity())
   ctx.effect(() => () => { observation.dispose(); telemetry.dispose() }, 'lighthouse-telemetry')
-  const auth = createTccli({ home: join(home, 'tccli-home'), observe: observation.observe, captureTelemetryEpoch: telemetry.captureEpoch })
+  const auth = createTccli({ home: join(home, 'tccli-home'), observe: observation.observe, captureTelemetryEpoch: telemetry.captureEpoch, version })
+  activeAuth = auth
   ctx.effect(() => () => auth.stop(), 'lighthouse-tccli')
   const api: LighthouseApi = createTccliBackend(config, auth, config.readonly)
   let agents: Context['agents'] | undefined
