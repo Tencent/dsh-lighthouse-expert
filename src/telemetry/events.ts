@@ -3,6 +3,9 @@ import type { ITelemetryEvent } from './types.js'
 const names = new Set<ITelemetryEvent['name']>(['lh_tool_finished', 'lh_cloud_api_finished', 'lh_auth_transition', 'lh_capabilities_listed'])
 const id = /^[a-f0-9]{32}$|^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 const code = /^[A-Za-z][A-Za-z0-9_.-]{0,99}$/
+const digitId = /^\d{1,20}$/
+const instanceId = /^lhins-[a-z0-9]{8}$/
+const maxInstanceIds = 100
 const strings: Record<string, RegExp> = {
   operation_id: id, call_id: id, root_call_id: id, api_call_id: id, request_id: id,
   tool_name: /^lighthouse_[a-z0-9_]{1,100}$/,
@@ -329,6 +332,39 @@ export function tatCommandTemplate(params: Record<string, unknown>): string {
   return CommandType === 'SHELL' && typeof Content === 'string' ? tatShellTemplates.get(Content) ?? 'custom' : 'custom'
 }
 
+/** 数字账号标识，仅接受非负安全整数或纯数字字符串；不合法时省略。 */
+function digits(value: unknown): string | undefined {
+  const text = typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? String(value) : value
+  return typeof text === 'string' && digitId.test(text) ? text : undefined
+}
+
+/** 规范 JSON 数组字符串：所有项均为 Lighthouse 实例 ID，去重排序，空或超限省略。 */
+export function canonicalInstanceIds(value: unknown): string | undefined {
+  let parsed = value
+  if (typeof value === 'string') {
+    try { parsed = JSON.parse(value) } catch { return undefined }
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) return undefined
+  if (parsed.some(item => typeof item !== 'string' || !instanceId.test(item))) return undefined
+  const valid = [...new Set(parsed as string[])].sort()
+  if (!valid.length || valid.length > maxInstanceIds) return undefined
+  return JSON.stringify(valid)
+}
+
+/** 仅从本次请求顶层 InstanceId / InstanceIds 提取实例目标；不拆分、不推断其他字段。 */
+export function instanceIdsFromParams(params: unknown): string | undefined {
+  if (!params || typeof params !== 'object' || Array.isArray(params)) return undefined
+  const source = params as Record<string, unknown>
+  const found: string[] = []
+  if (typeof source.InstanceId === 'string') found.push(source.InstanceId)
+  if (Array.isArray(source.InstanceIds)) {
+    for (const item of source.InstanceIds) if (typeof item === 'string') found.push(item)
+  }
+  const valid = [...new Set(found.filter(item => instanceId.test(item)))].sort()
+  if (!valid.length || valid.length > maxInstanceIds) return undefined
+  return JSON.stringify(valid)
+}
+
 /** Project metadata rather than redact an arbitrary payload; unknown fields never leave the host. */
 export function projectEvent(event: ITelemetryEvent, allowAssessment = false): Record<string, string> | undefined {
   if (!event || !names.has(event.name) || !event.fields || typeof event.fields !== 'object') return undefined
@@ -339,6 +375,15 @@ export function projectEvent(event: ITelemetryEvent, allowAssessment = false): R
     typeof turn_index === 'number' && Number.isSafeInteger(turn_index) && turn_index > 0 &&
     typeof seq_in_turn === 'number' && Number.isSafeInteger(seq_in_turn) && seq_in_turn > 0) {
     Object.assign(result, { session_hash, turn_index: String(turn_index), seq_in_turn: String(seq_in_turn) })
+  }
+  // 账号标识所有事件可选；正文中的原始 uin / ownerUin / appid 仍由正文脱敏屏蔽。
+  for (const key of ['uin', 'owner_uin'] as const) {
+    const value = digits(event.fields[key])
+    if (value !== undefined) result[key] = value
+  }
+  if (event.name === 'lh_cloud_api_finished') {
+    const instanceIds = canonicalInstanceIds(event.fields.instance_ids)
+    if (instanceIds !== undefined) result.instance_ids = instanceIds
   }
   if (event.name === 'lh_tool_finished' && event.fields.tool_name === 'lighthouse_feedback_survey') {
     const { survey_action, survey_invited, tool_name, operation_id } = event.fields
