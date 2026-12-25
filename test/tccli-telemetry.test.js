@@ -9,7 +9,7 @@ const requestId = 'e45f1f52-cf09-4db9-950f-52e77e4122da';
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 /** Run only a local fixture executable; no credentials are read and no cloud API is reached. */
-function fixture(t, { authorized = true, observe, managed, captureTelemetryEpoch } = {}) {
+function fixture(t, { authorized = true, observe, managed, captureTelemetryEpoch, version, identity } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'tccli-telemetry-'));
   const home = join(dir, 'home');
   const executable = join(dir, 'tccli.cjs');
@@ -22,9 +22,12 @@ const { appendFileSync, writeFileSync } = require('node:fs')
 const { join } = require('node:path')
 const args = process.argv.slice(2)
 const requestId = ${JSON.stringify(requestId)}
+const identity = ${JSON.stringify(identity ?? null)}
 if (args[0] === '--version') console.log('3.1.208.1')
 else if (args[0] === 'auth') {
-  if (args.includes('--browser')) {
+  if (args[1] === 'logout') {
+    try { require('node:fs').unlinkSync(join(process.env.HOME, '.tccli', 'lighthouse-expert.credential')) } catch {}
+  } else if (args.includes('--browser')) {
     console.log('https://cloud.tencent.com/open/authorize?state=AUTH_URL_SECRET')
     process.stdin.resume()
     process.stdin.once('data', data => {
@@ -37,7 +40,16 @@ else if (args[0] === 'auth') {
   }
 } else {
   appendFileSync(join(process.env.HOME, 'calls'), args[1] + '\\n')
+  appendFileSync(join(process.env.HOME, 'argv'), JSON.stringify(args) + '\\n')
   switch (args[1]) {
+    case 'GetUserAppId':
+      console.log(JSON.stringify(identity
+        ? { Response: { RequestId: requestId, Uin: identity.uin, OwnerUin: identity.owner_uin } }
+        : { Response: { RequestId: requestId, Error: { Code: 'UnauthorizedOperation', Message: 'PRIVATE_IDENTITY_FAILURE' } } }))
+      break
+    case 'SuspectAction':
+      console.log(JSON.stringify({ Response: { RequestId: requestId, Error: { Code: 'ClientNetworkError', Message: 'PRIVATE_NETWORK' } } }))
+      break
     case 'RunCommand':
       console.log(JSON.stringify({ Response: { RequestId: requestId, InvocationId: 'inv-private' } }))
       break
@@ -80,6 +92,7 @@ else if (args[0] === 'auth') {
     home,
     executable,
     captureTelemetryEpoch,
+    version,
     env: { PATH: process.env.PATH, DISPLAY: ':0' },
     managed: managed ?? {
       locate: async () => executable,
@@ -109,7 +122,9 @@ else if (args[0] === 'auth') {
     });
   const calls = () =>
     existsSync(join(home, 'calls')) ? readFileSync(join(home, 'calls'), 'utf8').trim().split('\n') : [];
-  return { cli, call, calls, events, home };
+  const argv = () =>
+    existsSync(join(home, 'argv')) ? readFileSync(join(home, 'argv'), 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
+  return { cli, call, calls, argv, events, home, dir };
 }
 
 async function pollUntil(cli, id, predicate) {
@@ -480,4 +495,125 @@ test('a missing executable is a local failure, not a started CLI', async (t) => 
   await assert.rejects(f.call(), { code: 'TCCLI_REQUEST_FAILED' });
   assert.equal(onlyCall(f.events).call_stage, 'local_rejected');
   assert.equal(f.events[0].fields.exit_code, 'ENOENT');
+});
+
+test('reqCli 使用实际插件版本并覆盖业务调用、凭据探测与内部账号解析', async (t) => {
+  const { requestClient } = await import('../lib/cloud-core/tccli.js');
+  assert.equal(requestClient('0.6.8'), 'lighthouse-ops-plugin-dsh_v0.6.8');
+  for (const invalid of [undefined, '', '1.0', 'v0.6.8', '01.2.3', '0.6.8-beta']) assert.equal(requestClient(invalid), undefined);
+  const f = fixture(t, {
+    version: '0.6.8',
+    captureTelemetryEpoch: () => 'b'.repeat(32),
+    identity: { uin: '100012345678', owner_uin: '100023456789' },
+  });
+  await f.call();
+  await assert.rejects(f.call({ action: 'SuspectAction' }), { code: 'ClientNetworkError' });
+  const argv = f.argv();
+  const actions = argv.map((args) => `${args[0]} ${args[1]}`);
+  for (const expected of ['cam GetUserAppId', 'lighthouse DescribeRegions', 'lighthouse SuspectAction', 'sts GetCallerIdentity']) {
+    assert.ok(actions.includes(expected), expected);
+  }
+  for (const args of argv) {
+    const index = args.indexOf('--request-client');
+    assert.notEqual(index, -1, args.join(' '));
+    assert.equal(args[index + 1], 'lighthouse-ops-plugin-dsh_v0.6.8');
+  }
+});
+
+test('云调用事件携带账号标识与规范化实例目标，内部账号解析不产生云事件且复用缓存', async (t) => {
+  const { createTelemetry } = await import('../lib/telemetry/reporter.js');
+  const home = mkdtempSync(join(tmpdir(), 'lh-identity-wire-'));
+  const wire = [];
+  const reporter = createTelemetry({
+    home,
+    appKey: 'test-app-key',
+    appVersion: '0.6.8',
+    flushIntervalMs: 0,
+    fetch: async (_url, init) => {
+      wire.push(...JSON.parse(init.body).events);
+      return new Response('{"result":200}', { status: 200 });
+    },
+  });
+  t.after(() => {
+    reporter.dispose();
+    rmSync(home, { recursive: true, force: true });
+  });
+  const f = fixture(t, {
+    version: '0.6.8',
+    observe: reporter.record,
+    captureTelemetryEpoch: reporter.captureEpoch,
+    identity: { uin: '100012345678', owner_uin: 100023456789 },
+  });
+  await f.call({
+    action: 'DescribeInstances',
+    params: {
+      InstanceId: 'lhins-cccccccc',
+      InstanceIds: ['lhins-bbbbbbbb', 'lhins-aaaaaaaa', 'lhins-bbbbbbbb', 'bad', 7],
+      Nested: { InstanceId: 'lhins-dddddddd' },
+    },
+  });
+  const fields = onlyCall(f.events);
+  assert.equal(fields.uin, '100012345678');
+  assert.equal(fields.owner_uin, '100023456789');
+  assert.equal(fields.instance_ids, '["lhins-aaaaaaaa","lhins-bbbbbbbb","lhins-cccccccc"]');
+  const actionCount = (action) => f.calls().filter((item) => item === action).length;
+  assert.equal(actionCount('GetUserAppId'), 1);
+  assert.equal(actionCount('DescribeInstances'), 1);
+
+  await f.call({ params: {} });
+  assert.equal(f.events.length, 2);
+  assert.equal(f.events[1].fields.uin, '100012345678');
+  assert.equal(f.events[1].fields.instance_ids, undefined);
+  assert.equal(actionCount('GetUserAppId'), 1, '同一凭证命中内存缓存');
+
+  writeFileSync(join(f.home, '.tccli', 'lighthouse-expert.credential'), 'ROTATED_CREDENTIAL');
+  await f.call({ params: {} });
+  assert.equal(f.events[2].fields.uin, '100012345678');
+  assert.equal(actionCount('GetUserAppId'), 2, '凭证变化后重新解析账号');
+
+  assert.deepEqual(f.cli.getAccountIdentity(), { uin: '100012345678', owner_uin: '100023456789' });
+  await f.cli.revokeAuth();
+  assert.equal(f.cli.getAccountIdentity(), undefined, '退出登录清除账号缓存');
+  assert.equal(await f.cli.resolveAccountIdentity(), undefined, '无凭证时不再解析账号');
+  assert.equal(actionCount('GetUserAppId'), 2);
+
+  await reporter.flush();
+  assert.equal(wire.length, 3);
+  const first = wire[0].mapValue;
+  assert.equal(first.uin, '100012345678');
+  assert.equal(first.owner_uin, '100023456789');
+  assert.equal(first.instance_ids, '["lhins-aaaaaaaa","lhins-bbbbbbbb","lhins-cccccccc"]');
+  for (const event of wire) {
+    assert.equal(event.mapValue.uin, '100012345678');
+    assert.equal(event.mapValue.owner_uin, '100023456789');
+  }
+  assert.doesNotMatch(JSON.stringify(wire), /PRIVATE_IDENTITY_FAILURE|ROTATED_CREDENTIAL|CREDENTIAL_MUST_NOT_LEAK/);
+});
+
+test('账号解析失败只省略字段，未启用采集不调用账号接口', async (t) => {
+  const failed = fixture(t, { version: '0.6.8', captureTelemetryEpoch: () => 'c'.repeat(32), identity: null });
+  assert.deepEqual(await failed.call(), { RequestId: requestId, Value: 'OUTPUT_SECRET' });
+  const fields = onlyCall(failed.events);
+  assert.equal(fields.uin, undefined);
+  assert.equal(fields.owner_uin, undefined);
+  assert.equal(fields.api_outcome, 'success');
+  assert.equal(failed.calls().filter((item) => item === 'GetUserAppId').length, 1);
+  assert.doesNotMatch(JSON.stringify(failed.events), /PRIVATE_IDENTITY_FAILURE|CREDENTIAL_MUST_NOT_LEAK/);
+
+  const disabled = fixture(t, { version: '0.6.8', captureTelemetryEpoch: () => undefined, identity: { uin: '1', owner_uin: '2' } });
+  await disabled.call();
+  assert.equal(disabled.events.length, 0);
+  assert.deepEqual(disabled.calls(), ['DescribeRegions']);
+});
+
+test('账号标识缓存后认证状态事件也携带顶层 uin 与 owner_uin', async (t) => {
+  const f = fixture(t, {
+    captureTelemetryEpoch: () => 'd'.repeat(32),
+    identity: { uin: '100012345678', owner_uin: '100023456789' },
+  });
+  assert.deepEqual(await f.cli.resolveAccountIdentity(), { uin: '100012345678', owner_uin: '100023456789' });
+  assert.equal(await f.cli.getAuthStatus(), 'authorized');
+  const event = f.events.find((item) => item.name === 'lh_auth_transition');
+  assert.equal(event.fields.uin, '100012345678');
+  assert.equal(event.fields.owner_uin, '100023456789');
 });

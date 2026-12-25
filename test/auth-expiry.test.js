@@ -87,7 +87,8 @@ for (const [code, format, stream] of [
     await assert.rejects(restarted.transport({ ...request, signal: new AbortController().signal }), {
       code: 'TCCLI_AUTH_REQUIRED',
     });
-    assert.equal(readFileSync(join(f.home, 'cloud-calls'), 'utf8').trim().split('\n').length, 1);
+    const businessCalls = readFileSync(join(f.home, 'cloud-calls'), 'utf8').trim().split('\n').filter(line => line !== 'GetUserAppId');
+    assert.equal(businessCalls.length, 1, '内部账号解析不计为业务云调用重试');
     const flow = await restarted.startAuthFlow();
     assert.equal((await finished(restarted, flow.flowId)).status, 'authorized');
     assert.equal(
@@ -278,5 +279,6 @@ for (const [name, args] of [
     assert.match(markdown, /登录/);
     assert.doesNotMatch(markdown, /private-secret|没有实例/);
     assert.equal((await tools.get('lighthouse_auth_status').execute({})).authStatus, 'expired');
-    assert.equal(readFileSync(join(f.home, 'cloud-calls'), 'utf8').trim().split('\n').length, 1);
+    const businessCalls = readFileSync(join(f.home, 'cloud-calls'), 'utf8').trim().split('\n').filter(line => line !== 'GetUserAppId');
+    assert.equal(businessCalls.length, 1, '内部账号解析不计为业务云调用重试');
   });
