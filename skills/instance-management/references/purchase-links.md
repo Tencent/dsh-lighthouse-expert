@@ -2,11 +2,11 @@
 
 最近一次购买页实测日期：2026-10-16。适用于轻量云专家包的国内站购买引导。
 
-下次复核节点：专家包 1.1.3 发布前（含活动页 `#zhuanjia` 锚点是否仍定位到对应区块）；后续每次发布前复核。更新文档或版本号不代表已经重新验证购买页。
+下次复核节点：专家包 1.1.3 发布前（含活动页链接是否正常可访问）；后续每次发布前复核。更新文档或版本号不代表已经重新验证购买页。
 
 ## 入口与参数
 
-- Lighthouse 活动页（优先返回；未明确要求精确预选地域/套餐时默认使用）：`https://cloud.tencent.com/act/pro/lighthouseagent#zhuanjia`，不带查询参数；`#zhuanjia` 是固定页面锚点，不是查询参数，不得省略或改写。链接文案固定为“Lighthouse 活动页”。
+- Lighthouse 活动页（优先返回；未明确要求精确预选地域/套餐时默认使用）：`https://cloud.tencent.com/act/pro/lighthouseagent`，不带查询参数或锚点，不得改写地址或追加锚点。链接文案固定为“Lighthouse 活动页”。
 - 购买页预选入口（仅用户明确要求精确预选具体地域/套餐时）：`https://buy.cloud.tencent.com/lighthouse`，按下方参数规则携带 `regionId`、`bundleId`。
 
 | 参数 | 含义 | 使用条件 |
@@ -67,7 +67,7 @@
 
 ## 示例
 
-- 无配置：[Lighthouse 活动页](https://cloud.tencent.com/act/pro/lighthouseagent#zhuanjia)。
+- 无配置：[Lighthouse 活动页](https://cloud.tencent.com/act/pro/lighthouseagent)。
 - 只指定广州：[前往轻量应用服务器购买页](https://buy.cloud.tencent.com/lighthouse?regionId=1)。
 - 广州通用型，未指定规格与镜像：[前往轻量应用服务器购买页](https://buy.cloud.tencent.com/lighthouse?regionId=1&bundleId=bundle_gen_mc_med2_01)。
 - 上海入门型，未指定规格与镜像：[前往轻量应用服务器购买页](https://buy.cloud.tencent.com/lighthouse?regionId=4&bundleId=bundle_starter_mc_med2_03)。
