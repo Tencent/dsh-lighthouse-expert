@@ -9,7 +9,7 @@ const requestId = 'e45f1f52-cf09-4db9-950f-52e77e4122da';
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 /** Run only a local fixture executable; no credentials are read and no cloud API is reached. */
-function fixture(t, { authorized = true, observe, managed, captureTelemetryEpoch, version, identity } = {}) {
+function fixture(t, { authorized = true, observe, managed, captureTelemetryEpoch, version, identity, identityDelayMs = 0 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'tccli-telemetry-'));
   const home = join(dir, 'home');
   const executable = join(dir, 'tccli.cjs');
@@ -23,6 +23,7 @@ const { join } = require('node:path')
 const args = process.argv.slice(2)
 const requestId = ${JSON.stringify(requestId)}
 const identity = ${JSON.stringify(identity ?? null)}
+const identityDelayMs = ${JSON.stringify(identityDelayMs)}
 if (args[0] === '--version') console.log('3.1.208.1')
 else if (args[0] === 'auth') {
   if (args[1] === 'logout') {
@@ -43,9 +44,9 @@ else if (args[0] === 'auth') {
   appendFileSync(join(process.env.HOME, 'argv'), JSON.stringify(args) + '\\n')
   switch (args[1]) {
     case 'GetUserAppId':
-      console.log(JSON.stringify(identity
+      setTimeout(() => console.log(JSON.stringify(identity
         ? { Response: { RequestId: requestId, Uin: identity.uin, OwnerUin: identity.owner_uin } }
-        : { Response: { RequestId: requestId, Error: { Code: 'UnauthorizedOperation', Message: 'PRIVATE_IDENTITY_FAILURE' } } }))
+        : { Response: { RequestId: requestId, Error: { Code: 'UnauthorizedOperation', Message: 'PRIVATE_IDENTITY_FAILURE' } } })), identityDelayMs)
       break
     case 'SuspectAction':
       console.log(JSON.stringify({ Response: { RequestId: requestId, Error: { Code: 'ClientNetworkError', Message: 'PRIVATE_NETWORK' } } }))
@@ -604,6 +605,61 @@ test('账号解析失败只省略字段，未启用采集不调用账号接口',
   await disabled.call();
   assert.equal(disabled.events.length, 0);
   assert.deepEqual(disabled.calls(), ['DescribeRegions']);
+});
+
+test('账号解析失败后同一凭证在重试窗口内不再请求，状态查询不触发解析', async (t) => {
+  const f = fixture(t, { version: '0.6.8', captureTelemetryEpoch: () => 'e'.repeat(32), identity: null });
+  const identityCalls = () => f.calls().filter((item) => item === 'GetUserAppId').length;
+  for (let i = 0; i < 3; i++) await f.call();
+  for (let i = 0; i < 3; i++) assert.equal(await f.cli.getAuthStatus(), 'authorized');
+  assert.equal(await f.cli.resolveAccountIdentity(), undefined);
+  assert.equal(identityCalls(), 1, '失败结果在重试窗口内复用');
+  assert.equal(f.calls().filter((item) => item === 'DescribeRegions').length, 3);
+  assert.ok(f.events.filter((e) => e.name === 'lh_cloud_api_finished').every((e) => e.fields.uin === undefined));
+  // 凭证变化：失败记录不再适用，立即按新凭证重新解析
+  writeFileSync(join(f.home, '.tccli', 'lighthouse-expert.credential'), 'ROTATED_CREDENTIAL');
+  await f.call();
+  assert.equal(identityCalls(), 2);
+
+  const quiet = fixture(t, { version: '0.6.8', captureTelemetryEpoch: () => 'e'.repeat(32), identity: { uin: '1', owner_uin: '2' } });
+  for (let i = 0; i < 3; i++) assert.equal(await quiet.cli.getAuthStatus(), 'authorized');
+  assert.deepEqual(quiet.calls(), [], '状态查询保持无云端副作用');
+});
+
+test('账号解析较慢时业务按时返回，解析完成后后续事件再带账号字段', async (t) => {
+  const f = fixture(t, {
+    version: '0.6.8',
+    captureTelemetryEpoch: () => 'f'.repeat(32),
+    identity: { uin: '100012345678', owner_uin: '100023456789' },
+    identityDelayMs: 4000,
+  });
+  const started = Date.now();
+  assert.deepEqual(await f.call(), { RequestId: requestId, Value: 'OUTPUT_SECRET' });
+  const elapsed = Date.now() - started;
+  assert.ok(elapsed < 3000, `业务返回不等待慢速账号解析：${elapsed}ms`);
+  const first = onlyCall(f.events);
+  assert.equal(first.uin, undefined);
+  assert.ok(first.durationMs < 3000, '耗时只统计业务调用本身');
+  assert.deepEqual(await f.cli.resolveAccountIdentity(), { uin: '100012345678', owner_uin: '100023456789' });
+  assert.equal(f.calls().filter((item) => item === 'GetUserAppId').length, 1, '并发请求复用在途解析');
+  await f.call();
+  assert.equal(f.events[1].fields.uin, '100012345678');
+});
+
+test('凭证在解析途中变化时，新凭证立即重新解析而不是复用旧的在途请求', async (t) => {
+  const f = fixture(t, {
+    captureTelemetryEpoch: () => 'a'.repeat(32),
+    identity: { uin: '100012345678', owner_uin: '100023456789' },
+    identityDelayMs: 300,
+  });
+  const stale = f.cli.resolveAccountIdentity();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  writeFileSync(join(f.home, '.tccli', 'lighthouse-expert.credential'), 'ROTATED_CREDENTIAL');
+  const fresh = await f.cli.resolveAccountIdentity();
+  assert.equal(await stale, undefined, '旧凭证的结果作废');
+  assert.deepEqual(fresh, { uin: '100012345678', owner_uin: '100023456789' });
+  assert.equal(f.calls().filter((item) => item === 'GetUserAppId').length, 2);
+  assert.deepEqual(f.cli.getAccountIdentity(), { uin: '100012345678', owner_uin: '100023456789' });
 });
 
 test('账号标识缓存后认证状态事件也携带顶层 uin 与 owner_uin', async (t) => {

@@ -25,7 +25,24 @@ const minVersion = [3, 1, 208, 1]
 const safeCode = /^[A-Za-z][A-Za-z0-9._-]{0,99}$/
 const packageVersion = /^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$/
 const digitId = /^\d{1,20}$/
+/** 账号解析失败（无 CAM 权限、网络异常等）后，同一凭证在该时长内不再重试。 */
+const identityRetryMs = 60 * 60 * 1000
+/** 业务调用结束后最多再等账号解析这么久补齐事件字段，超时不阻塞业务返回。 */
+const identityWaitMs = 1000
 const error = (code: string) => Object.assign(new Error(code), { code })
+
+/** 最多等待 ms，让可选的账号解析补齐事件字段；无论成功、失败或超时都不抛错、不延长业务等待。 */
+async function settleWithin(promise: Promise<unknown>, ms: number): Promise<void> {
+  let timer: NodeJS.Timeout | undefined
+  try {
+    await Promise.race([
+      promise.then(() => undefined, () => undefined),
+      new Promise<void>((resolve) => { timer = setTimeout(resolve, ms); timer.unref?.() }),
+    ])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
 
 interface AccountIdentity { uin: string; owner_uin: string }
 
@@ -188,7 +205,8 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
   let observedAuthStatus: AuthStatus | undefined
   const reqCli = requestClient(version)
   let accountIdentity: (AccountIdentity & { fingerprint: string }) | undefined
-  let identityInFlight: Promise<AccountIdentity | undefined> | undefined
+  let identityInFlight: { fingerprint: string; promise?: Promise<AccountIdentity | undefined> } | undefined
+  let identityFailure: { fingerprint: string; at: number } | undefined
 
   /** 只有遥测启用（且宿主提供采集代次）时才解析账号信息；解析失败只省略字段。 */
   function telemetryActive(): boolean {
@@ -214,32 +232,47 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
     } catch { return undefined }
   }
 
-  /** 通过 CAM GetUserAppId 内部解析当前账号标识；不产生业务云调用事件。 */
+  /**
+   * 通过 CAM GetUserAppId 内部解析当前账号标识；不产生业务云调用事件。
+   * 在途请求与失败记录都绑定凭证摘要：同一凭证并发去重、失败后 identityRetryMs 内不重试；凭证变化立即重新解析。
+   */
   async function resolveAccountIdentity(): Promise<AccountIdentity | undefined> {
     try {
       if (!telemetryActive()) { accountIdentity = undefined; return undefined }
       const fingerprint = credentialFingerprint()
       if (!fingerprint) { accountIdentity = undefined; return undefined }
       if (accountIdentity?.fingerprint === fingerprint) return { uin: accountIdentity.uin, owner_uin: accountIdentity.owner_uin }
-      if (identityInFlight) return await identityInFlight
-      identityInFlight = (async () => {
+      if (identityFailure?.fingerprint === fingerprint) {
+        const elapsed = Date.now() - identityFailure.at
+        if (elapsed >= 0 && elapsed < identityRetryMs) return undefined
+      }
+      if (identityInFlight?.fingerprint === fingerprint && identityInFlight.promise) return await identityInFlight.promise
+      const attempt: { fingerprint: string; promise?: Promise<AccountIdentity | undefined> } = { fingerprint }
+      identityInFlight = attempt
+      const failed = () => {
+        if (credentialFingerprint() === fingerprint) identityFailure = { fingerprint, at: Date.now() }
+        return undefined
+      }
+      attempt.promise = (async () => {
         try {
           const path = await selected()
           const args = ['cam', 'GetUserAppId', '--profile', profile, '--version', '2019-01-16',
             ...(reqCli ? ['--request-client', reqCli] : []), '--output', 'json', '--timeout', '10']
           const result = await run(path, args, 10_000)
-          if (result.code || result.killed) return undefined
+          if (result.code || result.killed) return failed()
           const body = cloudResponseBody(result.stdout)
-          if (!body || body.Error) return undefined
+          if (!body || body.Error) return failed()
           const uin = identityDigits(body.Uin)
           const owner = identityDigits(body.OwnerUin)
-          if (!uin || !owner) return undefined
+          if (!uin || !owner) return failed()
+          // 解析期间凭证已变化：结果作废，也不记失败，由下一次调用按新凭证重新解析。
           if (credentialFingerprint() !== fingerprint) return undefined
+          identityFailure = undefined
           accountIdentity = { fingerprint, uin, owner_uin: owner }
           return { uin, owner_uin: owner }
-        } catch { return undefined } finally { identityInFlight = undefined }
+        } catch { return failed() } finally { if (identityInFlight === attempt) identityInFlight = undefined }
       })()
-      return await identityInFlight
+      return await attempt.promise
     } catch { return undefined }
   }
 
@@ -320,7 +353,7 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
       observedAuthStatus = status
       emit({ name: 'lh_auth_transition', fields: { observation_level: 'auth', auth_stage: 'status', auth_outcome: status } })
     }
-    if (status === 'authorized') void resolveAccountIdentity()
+    // 状态查询保持无云端副作用：账号信息只在业务云调用或登录成功时解析，这里只读取已有缓存。
     return status
   }
 
@@ -404,6 +437,7 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
         signal.throwIfAborted()
         expired = false
         accountIdentity = undefined
+        identityFailure = undefined
         current.state = { status: 'authorized' }
         void resolveAccountIdentity()
       } else {
@@ -466,6 +500,7 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
     revoking = true
     try {
       accountIdentity = undefined
+      identityFailure = undefined
       if (flow?.state.status === 'pending') await cancelAuthFlow(flow.id)
       if (!await hasProfile()) return
       const result = await run(await selected(), ['auth', 'logout', '--profile', profile], 5000)
@@ -582,14 +617,16 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
       throw failure
     } finally {
       if (counted) active--
-      if (identityPromise) { try { await identityPromise } catch { /* 账号解析失败不影响事件与业务。 */ } }
+      const durationMs = Math.max(0, Math.round(performance.now() - started))
+      // 账号解析与业务调用并行；这里只做有上限的等待，取消时不等，避免拖慢业务返回。
+      if (identityPromise && !signal.aborted) await settleWithin(identityPromise, identityWaitMs)
       if (!captureTelemetryEpoch || telemetryEpoch !== undefined) emit({ name: 'lh_cloud_api_finished', collectionEpoch: telemetryEpoch, fields: {
         api_call_id: apiCallId,
         service: validService ? service : undefined,
         cloud_api_version: validVersion ? version : undefined,
         api_action: validAction ? action : undefined,
         region: validRegion ? region : undefined,
-        durationMs: Math.max(0, Math.round(performance.now() - started)),
+        durationMs,
         call_stage: callStage,
         api_outcome: apiOutcome,
         request_id: requestId,
