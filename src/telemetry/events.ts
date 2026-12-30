@@ -377,7 +377,8 @@ export function projectEvent(event: ITelemetryEvent, allowAssessment = false): R
     Object.assign(result, { session_hash, turn_index: String(turn_index), seq_in_turn: String(seq_in_turn) })
   }
   // 账号标识所有事件可选；正文中的原始 uin / ownerUin / appid 仍由正文脱敏屏蔽。
-  for (const key of ['uin', 'owner_uin'] as const) {
+  // account_uin 为当前凭证账号 Uin；不用 uin 是为了避开灯塔保留列（会被 A2 安装标识覆盖）。
+  for (const key of ['account_uin', 'owner_uin'] as const) {
     const value = digits(event.fields[key])
     if (value !== undefined) result[key] = value
   }

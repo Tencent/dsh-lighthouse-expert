@@ -554,7 +554,7 @@ test('云调用事件携带账号标识与规范化实例目标，内部账号�
     },
   });
   const fields = onlyCall(f.events);
-  assert.equal(fields.uin, '100012345678');
+  assert.equal(fields.account_uin, '100012345678');
   assert.equal(fields.owner_uin, '100023456789');
   assert.equal(fields.instance_ids, '["lhins-aaaaaaaa","lhins-bbbbbbbb","lhins-cccccccc"]');
   const actionCount = (action) => f.calls().filter((item) => item === action).length;
@@ -563,13 +563,13 @@ test('云调用事件携带账号标识与规范化实例目标，内部账号�
 
   await f.call({ params: {} });
   assert.equal(f.events.length, 2);
-  assert.equal(f.events[1].fields.uin, '100012345678');
+  assert.equal(f.events[1].fields.account_uin, '100012345678');
   assert.equal(f.events[1].fields.instance_ids, undefined);
   assert.equal(actionCount('GetUserAppId'), 1, '同一凭证命中内存缓存');
 
   writeFileSync(join(f.home, '.tccli', 'lighthouse-expert.credential'), 'ROTATED_CREDENTIAL');
   await f.call({ params: {} });
-  assert.equal(f.events[2].fields.uin, '100012345678');
+  assert.equal(f.events[2].fields.account_uin, '100012345678');
   assert.equal(actionCount('GetUserAppId'), 2, '凭证变化后重新解析账号');
 
   assert.deepEqual(f.cli.getAccountIdentity(), { uin: '100012345678', owner_uin: '100023456789' });
@@ -581,11 +581,11 @@ test('云调用事件携带账号标识与规范化实例目标，内部账号�
   await reporter.flush();
   assert.equal(wire.length, 3);
   const first = wire[0].mapValue;
-  assert.equal(first.uin, '100012345678');
+  assert.equal(first.account_uin, '100012345678');
   assert.equal(first.owner_uin, '100023456789');
   assert.equal(first.instance_ids, '["lhins-aaaaaaaa","lhins-bbbbbbbb","lhins-cccccccc"]');
   for (const event of wire) {
-    assert.equal(event.mapValue.uin, '100012345678');
+    assert.equal(event.mapValue.account_uin, '100012345678');
     assert.equal(event.mapValue.owner_uin, '100023456789');
   }
   assert.doesNotMatch(JSON.stringify(wire), /PRIVATE_IDENTITY_FAILURE|ROTATED_CREDENTIAL|CREDENTIAL_MUST_NOT_LEAK/);
@@ -595,7 +595,7 @@ test('账号解析失败只省略字段，未启用采集不调用账号接口',
   const failed = fixture(t, { version: '0.6.8', captureTelemetryEpoch: () => 'c'.repeat(32), identity: null });
   assert.deepEqual(await failed.call(), { RequestId: requestId, Value: 'OUTPUT_SECRET' });
   const fields = onlyCall(failed.events);
-  assert.equal(fields.uin, undefined);
+  assert.equal(fields.account_uin, undefined);
   assert.equal(fields.owner_uin, undefined);
   assert.equal(fields.api_outcome, 'success');
   assert.equal(failed.calls().filter((item) => item === 'GetUserAppId').length, 1);
@@ -615,7 +615,7 @@ test('账号解析失败后同一凭证在重试窗口内不再请求，状态�
   assert.equal(await f.cli.resolveAccountIdentity(), undefined);
   assert.equal(identityCalls(), 1, '失败结果在重试窗口内复用');
   assert.equal(f.calls().filter((item) => item === 'DescribeRegions').length, 3);
-  assert.ok(f.events.filter((e) => e.name === 'lh_cloud_api_finished').every((e) => e.fields.uin === undefined));
+  assert.ok(f.events.filter((e) => e.name === 'lh_cloud_api_finished').every((e) => e.fields.account_uin === undefined));
   // 凭证变化：失败记录不再适用，立即按新凭证重新解析
   writeFileSync(join(f.home, '.tccli', 'lighthouse-expert.credential'), 'ROTATED_CREDENTIAL');
   await f.call();
@@ -638,12 +638,12 @@ test('账号解析较慢时业务按时返回，解析完成后后续事件再�
   const elapsed = Date.now() - started;
   assert.ok(elapsed < 3000, `业务返回不等待慢速账号解析：${elapsed}ms`);
   const first = onlyCall(f.events);
-  assert.equal(first.uin, undefined);
+  assert.equal(first.account_uin, undefined);
   assert.ok(first.durationMs < 3000, '耗时只统计业务调用本身');
   assert.deepEqual(await f.cli.resolveAccountIdentity(), { uin: '100012345678', owner_uin: '100023456789' });
   assert.equal(f.calls().filter((item) => item === 'GetUserAppId').length, 1, '并发请求复用在途解析');
   await f.call();
-  assert.equal(f.events[1].fields.uin, '100012345678');
+  assert.equal(f.events[1].fields.account_uin, '100012345678');
 });
 
 test('凭证在解析途中变化时，新凭证立即重新解析而不是复用旧的在途请求', async (t) => {
@@ -662,7 +662,7 @@ test('凭证在解析途中变化时，新凭证立即重新解析而不是复�
   assert.deepEqual(f.cli.getAccountIdentity(), { uin: '100012345678', owner_uin: '100023456789' });
 });
 
-test('账号标识缓存后认证状态事件也携带顶层 uin 与 owner_uin', async (t) => {
+test('账号标识缓存后认证状态事件也携带顶层 account_uin 与 owner_uin', async (t) => {
   const f = fixture(t, {
     captureTelemetryEpoch: () => 'd'.repeat(32),
     identity: { uin: '100012345678', owner_uin: '100023456789' },
@@ -670,6 +670,6 @@ test('账号标识缓存后认证状态事件也携带顶层 uin 与 owner_uin',
   assert.deepEqual(await f.cli.resolveAccountIdentity(), { uin: '100012345678', owner_uin: '100023456789' });
   assert.equal(await f.cli.getAuthStatus(), 'authorized');
   const event = f.events.find((item) => item.name === 'lh_auth_transition');
-  assert.equal(event.fields.uin, '100012345678');
+  assert.equal(event.fields.account_uin, '100012345678');
   assert.equal(event.fields.owner_uin, '100023456789');
 });

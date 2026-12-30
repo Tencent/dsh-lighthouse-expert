@@ -280,7 +280,8 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
   function emit(event: ITelemetryEvent): void {
     try {
       const identity = getAccountIdentity()
-      const fields = identity ? { ...identity, ...event.fields } : event.fields
+      // 事件里用 account_uin，避免与灯塔保留列 uin（会被 A2 安装标识覆盖）冲突。
+      const fields = identity ? { account_uin: identity.uin, owner_uin: identity.owner_uin, ...event.fields } : event.fields
       void Promise.resolve(observe?.({ ...event, fields })).catch(() => undefined)
     } catch { /* Ignore observer failures; do not expose telemetry or credential data. */ }
   }

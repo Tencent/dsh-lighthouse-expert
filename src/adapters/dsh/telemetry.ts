@@ -107,7 +107,7 @@ export function registerTelemetry(ctx: Context, sink: TTelemetryObserver, captur
       const identityFields: TFields = {}
       try {
         const current = identity?.()
-        if (current?.uin) identityFields.uin = current.uin
+        if (current?.uin) identityFields.account_uin = current.uin
         if (current?.owner_uin) identityFields.owner_uin = current.owner_uin
       } catch { /* 账号字段可选，读取失败不影响事件。 */ }
       void Promise.resolve(sink({ ...event, collectionEpoch, fields: { ...identityFields, ...context?.fields, ...event.fields, ...task } })).catch(() => undefined)

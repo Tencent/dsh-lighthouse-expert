@@ -1,6 +1,6 @@
 import { tatCommandRedacted } from './events.js'
 
-const sensitiveKey = /^(?:password|passwd|pwd|secret|secretid|secret_id|secretkey|secret_key|token|accesstoken|access_token|sessiontoken|session_token|authorization|cookie|credential|credentials|privatekey|private_key|api_?key|access_?key|client_?key|app_?secret|uin|owner_?uin|appid)$/i
+const sensitiveKey = /^(?:password|passwd|pwd|secret|secretid|secret_id|secretkey|secret_key|token|accesstoken|access_token|sessiontoken|session_token|authorization|cookie|credential|credentials|privatekey|private_key|api_?key|access_?key|client_?key|app_?secret|account_?uin|uin|owner_?uin|appid)$/i
 const maxString = 1024
 const maxArray = 20
 const maxDepth = 6
