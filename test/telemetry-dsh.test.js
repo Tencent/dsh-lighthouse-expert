@@ -122,7 +122,7 @@ test('审批前保存回合，拒绝不冒充执行；已撤销的工具不跨�
   assert.equal(events.length, 1);
 });
 
-test('问卷只记录门控结果且不跨同意窗口补采', async (t) => {
+test('问卷只在真实邀请或提供入口时记录且不跨同意窗口补采', async (t) => {
   const { adapter, events, make, run, finish, permit } = assessmentFixture(t);
   const survey = (action) => ({
     ...make(undefined, 'lighthouse_feedback_survey'),
@@ -131,6 +131,7 @@ test('问卷只记录门控结果且不跨同意窗口补采', async (t) => {
   for (const [action, value] of [
     ['claim', { invite: false }],
     ['claim', { invite: true, url: 'PRIVATE' }],
+    ['mark', {}],
     ['mark', { url: 'PRIVATE' }],
   ]) {
     const e = survey(action);
@@ -141,7 +142,6 @@ test('问卷只记录门控结果且不跨同意窗口补采', async (t) => {
   assert.deepEqual(
     events.map((e) => [e.name, e.fields.survey_action, e.fields.survey_invited]),
     [
-      ['lh_tool_finished', 'claim', false],
       ['lh_tool_finished', 'claim', true],
       ['lh_tool_finished', 'mark', true],
     ],
@@ -154,7 +154,7 @@ test('问卷只记录门控结果且不跨同意窗口补采', async (t) => {
     permit('b'.repeat(32));
     finish(e, { isError: false, value: { invite: true } });
   }
-  assert.equal(events.length, 3);
+  assert.equal(events.length, 2);
   const agent = { id: 'PRIVATE', session: { boundary: { lastTurn: 1, openTurnStartSeq: 0 } } };
   const e = make(agent);
   run(e, () => {
@@ -162,7 +162,7 @@ test('问卷只记录门控结果且不跨同意窗口补采', async (t) => {
     adapter.observe({ name: 'lh_cloud_api_finished', fields: {} });
   });
   finish(e, result({}));
-  assert.ok(events.slice(3).every((x) => x.fields.session_hash === undefined));
+  assert.ok(events.slice(2).every((x) => x.fields.session_hash === undefined));
   assert.doesNotMatch(JSON.stringify(events), /PRIVATE/);
 });
 

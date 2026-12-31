@@ -9,6 +9,7 @@ type TExecution = Readonly<ToolExecution>
 interface IObservationContext { fields: TFields; epoch?: string; task?: TFields }
 interface IExecutionTrace extends IObservationContext { started?: number; finished: boolean }
 type TFields = ITelemetryEvent['fields']
+type TIdentityProvider = () => { uin?: string; owner_uin?: string } | undefined
 const object = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 
 /** Business facts remain separate from a successful host dispatch. No result text is inspected. */
@@ -40,7 +41,7 @@ const dispatchOutcomes: Record<string, string> = {
 }
 
 /** DSH lifecycle adapter. Context propagation is local to this instance and never mutates tool arguments. */
-export function registerTelemetry(ctx: Context, sink: TTelemetryObserver, captureAssessmentEpoch?: () => string | undefined) {
+export function registerTelemetry(ctx: Context, sink: TTelemetryObserver, captureAssessmentEpoch?: () => string | undefined, identity?: TIdentityProvider) {
   const storage = new AsyncLocalStorage<IObservationContext>()
   let traces = new WeakMap<TExecution, IExecutionTrace>()
   const turns = new WeakMap<object, { epoch: string; turn: number; seq: number; alias: string }>()
@@ -103,7 +104,13 @@ export function registerTelemetry(ctx: Context, sink: TTelemetryObserver, captur
       if (context?.epoch && context.epoch !== permission()) return
       const task = event.name === 'lh_tool_finished' || event.name === 'lh_cloud_api_finished' ? context?.task : undefined
       const collectionEpoch = event.collectionEpoch ?? context?.epoch
-      void Promise.resolve(sink({ ...event, collectionEpoch, fields: { ...context?.fields, ...event.fields, ...task } })).catch(() => undefined)
+      const identityFields: TFields = {}
+      try {
+        const current = identity?.()
+        if (current?.uin) identityFields.account_uin = current.uin
+        if (current?.owner_uin) identityFields.owner_uin = current.owner_uin
+      } catch { /* 账号字段可选，读取失败不影响事件。 */ }
+      void Promise.resolve(sink({ ...event, collectionEpoch, fields: { ...identityFields, ...context?.fields, ...event.fields, ...task } })).catch(() => undefined)
     } catch {
       // An optional observer must not break tool execution or expose its payload in logs.
     }
@@ -127,9 +134,10 @@ export function registerTelemetry(ctx: Context, sink: TTelemetryObserver, captur
       if (!execution.epoch || execution.epoch !== permission() || result.isError) return undefined
       const action = object(exec.arguments).action
       const value = object(result.value)
-      const invited = action === 'claim' ? value.invite : action === 'mark' && typeof value.url === 'string' ? true : undefined
-      if ((action === 'claim' || action === 'mark') && typeof invited === 'boolean') {
-        emit({ name: 'lh_tool_finished', fields: { tool_name: exec.name, survey_action: action, survey_invited: invited } }, execution)
+      // Only report user-visible survey invitations or a provided survey link; a negative gate check is not a survey occurrence.
+      const invited = action === 'claim' ? value.invite === true : action === 'mark' && typeof value.url === 'string'
+      if ((action === 'claim' || action === 'mark') && invited) {
+        emit({ name: 'lh_tool_finished', fields: { tool_name: exec.name, survey_action: action, survey_invited: true } }, execution)
       }
       return undefined
     }

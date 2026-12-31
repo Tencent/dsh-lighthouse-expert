@@ -41,7 +41,6 @@ test('插件入口使用随包公开 AppKey、默认允许上报，且不接受�
       },
       inject(keys, fn) {
         if (keys.includes('webServer')) fn({
-            connection: { requestRejection: (req) => (req.authorized === false ? 401 : undefined) },
             webServer: {
               register(route) {
                 routes.set(route.path, route.handler);
@@ -53,21 +52,7 @@ test('插件入口使用随包公开 AppKey、默认允许上报，且不接受�
     { timeoutMs: 1000, region: 'ap-guangzhou', backgroundUpdateCheck: false },
   );
   assert.equal(typeof handlers.get('tools/result'), 'function');
-  const denied = await new Promise((resolve) =>
-    routes.get('/lighthouse')(
-      { authorized: false, method: 'POST', url: '/lighthouse?action=auth-start' },
-      {
-        writeHead(code) {
-          this.code = code;
-        },
-        end() {
-          resolve(this.code);
-        },
-      },
-    ),
-  );
-  assert.equal(denied, 401);
-  const media = async (lang, method = 'GET', authorized = true) => {
+  const media = async (lang, method = 'GET') => {
     const response = {
       writeHead(code, headers) {
         this.code = code;
@@ -78,10 +63,9 @@ test('插件入口使用随包公开 AppKey、默认允许上报，且不接受�
         this.bytes = bytes;
       },
     };
-    await routes.get('/lighthouse')({ authorized, method, url: `/lighthouse?action=intro&lang=${lang}` }, response);
+    await routes.get('/lighthouse')({ method, url: `/lighthouse?action=intro&lang=${lang}` }, response);
     return response;
   };
-  assert.equal((await media('zh', 'GET', false)).code, 401);
   assert.equal((await media('..%2Fpackage.json')).code, 404);
   assert.equal((await media('zh', 'POST')).code, 405);
   for (const lang of ['zh', 'en']) {

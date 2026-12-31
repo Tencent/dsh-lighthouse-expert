@@ -1,7 +1,7 @@
 /**
  * 体验轻量云插件 —— host 侧入口。
  *
- * 结构：Config Schema + ctx.tools.register x3 + webServer 路由 + settings 命名空间
+ * 结构：Config Schema + ctx.tools.register x3 + webServer 路由
  *
  * 安全设计：所有工具 execute 前检查授权状态，未授权返回引导文案，绝不发起云 API 调用。
  */
@@ -108,9 +108,11 @@ export function apply(ctx: Context, config: Config): void {
   // `debug.on` mirrors the exact wire payload locally; normal delivery still happens.
   const telemetry = createTelemetry({ home: telemetryHome, appVersion: version, appKey: BEACON_PUBLIC_APP_KEY,
     ...(existsSync(join(telemetryHome, 'debug.on')) ? { debugFile: join(telemetryHome, 'debug.jsonl') } : {}) })
-  const observation = registerTelemetry(ctx, telemetry.record, telemetry.captureAssessmentEpoch)
+  let activeAuth: ReturnType<typeof createTccli> | undefined
+  const observation = registerTelemetry(ctx, telemetry.record, telemetry.captureAssessmentEpoch, () => activeAuth?.getAccountIdentity())
   ctx.effect(() => () => { observation.dispose(); telemetry.dispose() }, 'lighthouse-telemetry')
-  const auth = createTccli({ home: join(home, 'tccli-home'), observe: observation.observe, captureTelemetryEpoch: telemetry.captureEpoch })
+  const auth = createTccli({ home: join(home, 'tccli-home'), observe: observation.observe, captureTelemetryEpoch: telemetry.captureEpoch, version })
+  activeAuth = auth
   ctx.effect(() => () => auth.stop(), 'lighthouse-tccli')
   const api: LighthouseApi = createTccliBackend(config, auth, config.readonly)
   let agents: Context['agents'] | undefined
@@ -237,13 +239,16 @@ export function apply(ctx: Context, config: Config): void {
   }))
 
   // ---- 给面板的本地 HTTP 路由（client fetch 同源调用）----
-  ctx.inject(['webServer', 'connection'], (c) => {
-    const { connection, webServer } = c as unknown as {
-      connection: { requestRejection(req: IncomingMessage): 401 | 403 | undefined }
+  // 鉴权：0.4 起由宿主 webserver 通过 `webserver/authorize` 统一处理，route.auth 默认 required（这里显式声明）；
+  // 0.2.2-rc.3 的 webserver 没有鉴权层（auth 字段被忽略），仍由插件调用 connection.requestRejection 兜底。
+  // 0.4 已移除 requestRejection，故用可选探测而不是硬注入 connection。
+  ctx.inject(['webServer'], (c) => {
+    const { webServer } = c as unknown as {
       webServer: {
         register: (route: {
           kind: string
           path: string
+          auth?: 'anonymous' | 'required' | 'deny'
           handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>
         }) => void
       }
@@ -251,8 +256,11 @@ export function apply(ctx: Context, config: Config): void {
     return webServer.register({
       kind: 'exact',
       path: '/lighthouse',
+      auth: 'required',
       handler: (req, res) => {
-        const rejection = connection.requestRejection(req)
+        const connection = (ctx as unknown as { get?: (name: string) => unknown }).get?.('connection') as
+          { requestRejection?: (req: IncomingMessage) => 401 | 403 | undefined } | undefined
+        const rejection = connection?.requestRejection?.(req)
         if (rejection) { res.writeHead(rejection, { 'cache-control': 'no-store' }); res.end(); return }
         const params = new URL(req.url ?? '/', 'http://localhost').searchParams
         if (params.get('action') === 'intro') return serveIntro(req, res, params.get('lang'))
@@ -262,15 +270,8 @@ export function apply(ctx: Context, config: Config): void {
     })
   })
 
-  // ---- 设置命名空间（client 的 settings.plugin.item 卡片依赖此注册才会 dispatch）----
-  ctx.inject(['settings'], (c) => {
-    const settings = (c as unknown as {
-      settings: {
-        register: (ns: string, schema: typeof Config, options?: { base?: Config }) => void
-      }
-    }).settings
-    settings.register('lighthouse', Config, { base: config })
-  })
+  // 说明：宿主 SettingsForms（0.2.2 / 0.4 均如此）没有 register() 方法，配置页由宿主按插件 Config 自动生成；
+  // 此前的 `settings.register('lighthouse', ...)` 是无效调用（两版调用即 TypeError），故移除。
 
   // ---- 专家 skill：随插件注册业务 skill（实例/防火墙/快照/监控/部署/远程命令/域名/证书）----
   registerExpertSkills(ctx)

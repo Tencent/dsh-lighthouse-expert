@@ -9,12 +9,13 @@
  * - `transport` executes cloud API calls through TCCLI with the same profile.
  */
 import { execFile, spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { lstatSync, readFileSync } from 'node:fs'
 import { mkdir, lstat, mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AuthFlowOptions, AuthFlowPoll, AuthFlowStart, AuthStatus } from '../api/types.js'
 import type { ITelemetryEvent, TTelemetryObserver } from '../telemetry/types.js'
-import { tatCommandRedacted, tatCommandTemplate } from '../telemetry/events.js'
+import { instanceIdsFromParams, tatCommandRedacted, tatCommandTemplate } from '../telemetry/events.js'
 import { redactPayload } from '../telemetry/redact.js'
 import type { Transport } from './runtime.js'
 import { managedTccli, type PythonCandidate } from './tccli-install.js'
@@ -22,7 +23,39 @@ import { managedTccli, type PythonCandidate } from './tccli-install.js'
 const profile = 'lighthouse-expert'
 const minVersion = [3, 1, 208, 1]
 const safeCode = /^[A-Za-z][A-Za-z0-9._-]{0,99}$/
+const packageVersion = /^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$/
+const digitId = /^\d{1,20}$/
+/** 账号解析失败（无 CAM 权限、网络异常等）后，同一凭证在该时长内不再重试。 */
+const identityRetryMs = 60 * 60 * 1000
+/** 业务调用结束后最多再等账号解析这么久补齐事件字段，超时不阻塞业务返回。 */
+const identityWaitMs = 1000
 const error = (code: string) => Object.assign(new Error(code), { code })
+
+/** 最多等待 ms，让可选的账号解析补齐事件字段；无论成功、失败或超时都不抛错、不延长业务等待。 */
+async function settleWithin(promise: Promise<unknown>, ms: number): Promise<void> {
+  let timer: NodeJS.Timeout | undefined
+  try {
+    await Promise.race([
+      promise.then(() => undefined, () => undefined),
+      new Promise<void>((resolve) => { timer = setTimeout(resolve, ms); timer.unref?.() }),
+    ])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
+interface AccountIdentity { uin: string; owner_uin: string }
+
+/** X-TC-RequestClient 自定义段；必须使用插件实际版本，非法版本不生成标识。 */
+export function requestClient(version?: string): string | undefined {
+  return typeof version === 'string' && packageVersion.test(version) ? `lighthouse-ops-plugin-dsh_v${version}` : undefined
+}
+
+/** 账号标识仅接受非负安全整数或纯数字字符串，且需同时取得 Uin 与 OwnerUin。 */
+function identityDigits(value: unknown): string | undefined {
+  const text = typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? String(value) : value
+  return typeof text === 'string' && digitId.test(text) ? text : undefined
+}
 
 /** Only credential rejection requires login; permission denial and signature/clock errors do not. */
 export function isCredentialRejection(value: unknown): boolean {
@@ -151,13 +184,14 @@ export function isHeadless(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = p
   return platform === 'linux' && !env.DISPLAY && !env.WAYLAND_DISPLAY
 }
 
-export function createTccli({ home, executable = 'tccli', env = process.env, managed, observe, captureTelemetryEpoch }: {
+export function createTccli({ home, executable = 'tccli', env = process.env, managed, observe, captureTelemetryEpoch, version }: {
   home: string
   executable?: string
   env?: NodeJS.ProcessEnv
   managed?: ReturnType<typeof managedTccli>
   observe?: TTelemetryObserver
   captureTelemetryEpoch?: () => string | undefined
+  version?: string
 }) {
   const cliEnv: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(env).filter(([key]) => !/^(TENCENTCLOUD_|TKE_|TCCLI_|PYTHON|__PYVENV_LAUNCHER__$)/i.test(key)))
   Object.assign(cliEnv, { HOME: home, USERPROFILE: home })
@@ -169,10 +203,87 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
   let revoking = false
   let active = 0
   let observedAuthStatus: AuthStatus | undefined
+  const reqCli = requestClient(version)
+  let accountIdentity: (AccountIdentity & { fingerprint: string }) | undefined
+  let identityInFlight: { fingerprint: string; promise?: Promise<AccountIdentity | undefined> } | undefined
+  let identityFailure: { fingerprint: string; at: number } | undefined
+
+  /** 只有遥测启用（且宿主提供采集代次）时才解析账号信息；解析失败只省略字段。 */
+  function telemetryActive(): boolean {
+    if (!observe || !captureTelemetryEpoch) return false
+    try { return captureTelemetryEpoch() !== undefined } catch { return false }
+  }
+
+  /** 只返回凭证文件的 SHA-256 摘要用于缓存绑定，不读取或输出任何凭据内容。 */
+  function credentialFingerprint(): string | undefined {
+    try {
+      if (!lstatSync(credential).isFile()) return undefined
+      return createHash('sha256').update(readFileSync(credential)).digest('hex')
+    } catch { return undefined }
+  }
+
+  /** 同步读取已缓存的账号标识；凭证变化或采集关闭时立即清除且不返回旧值。 */
+  function getAccountIdentity(): AccountIdentity | undefined {
+    try {
+      if (!telemetryActive()) { accountIdentity = undefined; return undefined }
+      if (!accountIdentity) return undefined
+      if (credentialFingerprint() !== accountIdentity.fingerprint) { accountIdentity = undefined; return undefined }
+      return { uin: accountIdentity.uin, owner_uin: accountIdentity.owner_uin }
+    } catch { return undefined }
+  }
+
+  /**
+   * 通过 CAM GetUserAppId 内部解析当前账号标识；不产生业务云调用事件。
+   * 在途请求与失败记录都绑定凭证摘要：同一凭证并发去重、失败后 identityRetryMs 内不重试；凭证变化立即重新解析。
+   */
+  async function resolveAccountIdentity(): Promise<AccountIdentity | undefined> {
+    try {
+      if (!telemetryActive()) { accountIdentity = undefined; return undefined }
+      const fingerprint = credentialFingerprint()
+      if (!fingerprint) { accountIdentity = undefined; return undefined }
+      if (accountIdentity?.fingerprint === fingerprint) return { uin: accountIdentity.uin, owner_uin: accountIdentity.owner_uin }
+      if (identityFailure?.fingerprint === fingerprint) {
+        const elapsed = Date.now() - identityFailure.at
+        if (elapsed >= 0 && elapsed < identityRetryMs) return undefined
+      }
+      if (identityInFlight?.fingerprint === fingerprint && identityInFlight.promise) return await identityInFlight.promise
+      const attempt: { fingerprint: string; promise?: Promise<AccountIdentity | undefined> } = { fingerprint }
+      identityInFlight = attempt
+      const failed = () => {
+        if (credentialFingerprint() === fingerprint) identityFailure = { fingerprint, at: Date.now() }
+        return undefined
+      }
+      attempt.promise = (async () => {
+        try {
+          const path = await selected()
+          const args = ['cam', 'GetUserAppId', '--profile', profile, '--version', '2019-01-16',
+            ...(reqCli ? ['--request-client', reqCli] : []), '--output', 'json', '--timeout', '10']
+          const result = await run(path, args, 10_000)
+          if (result.code || result.killed) return failed()
+          const body = cloudResponseBody(result.stdout)
+          if (!body || body.Error) return failed()
+          const uin = identityDigits(body.Uin)
+          const owner = identityDigits(body.OwnerUin)
+          if (!uin || !owner) return failed()
+          // 解析期间凭证已变化：结果作废，也不记失败，由下一次调用按新凭证重新解析。
+          if (credentialFingerprint() !== fingerprint) return undefined
+          identityFailure = undefined
+          accountIdentity = { fingerprint, uin, owner_uin: owner }
+          return { uin, owner_uin: owner }
+        } catch { return failed() } finally { if (identityInFlight === attempt) identityInFlight = undefined }
+      })()
+      return await attempt.promise
+    } catch { return undefined }
+  }
 
   /** Observability must never affect cloud operations or authorization state. */
   function emit(event: ITelemetryEvent): void {
-    try { void Promise.resolve(observe?.(event)).catch(() => undefined) } catch { /* Ignore observer failures; do not expose telemetry or credential data. */ }
+    try {
+      const identity = getAccountIdentity()
+      // 事件里用 account_uin，避免与灯塔保留列 uin（会被 A2 安装标识覆盖）冲突。
+      const fields = identity ? { account_uin: identity.uin, owner_uin: identity.owner_uin, ...event.fields } : event.fields
+      void Promise.resolve(observe?.({ ...event, fields })).catch(() => undefined)
+    } catch { /* Ignore observer failures; do not expose telemetry or credential data. */ }
   }
 
   function run(path: string, args: string[], timeout: number, signal?: AbortSignal, onSpawn?: () => void): Promise<RunResult> {
@@ -211,7 +322,8 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
 
   /** One cheap signed call decides whether a failed request was really a network fault. */
   async function probeCredentials(path: string, signal?: AbortSignal): Promise<'valid' | 'expired' | 'unknown'> {
-    const result = await run(path, ['sts', 'GetCallerIdentity', '--profile', profile, '--version', '2018-08-13', '--output', 'json', '--timeout', '5'], 8000, signal)
+    const result = await run(path, ['sts', 'GetCallerIdentity', '--profile', profile, '--version', '2018-08-13',
+      ...(reqCli ? ['--request-client', reqCli] : []), '--output', 'json', '--timeout', '5'], 8000, signal)
     const code = cloudErrorCode(result.stdout) ?? cloudErrorCode(result.stderr)
     if (!code) return result.code || result.killed ? 'unknown' : 'valid'
     if (isCredentialRejection(code) || /^(?:AuthFailure|TokenFailure)/.test(code)) return 'expired'
@@ -242,6 +354,7 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
       observedAuthStatus = status
       emit({ name: 'lh_auth_transition', fields: { observation_level: 'auth', auth_stage: 'status', auth_outcome: status } })
     }
+    // 状态查询保持无云端副作用：账号信息只在业务云调用或登录成功时解析，这里只读取已有缓存。
     return status
   }
 
@@ -310,6 +423,7 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
       if (!await isExpired() && await hasProfile()) {
         signal.throwIfAborted()
         current.state = { status: 'authorized' }
+        void resolveAccountIdentity()
         return
       }
       signal.throwIfAborted()
@@ -323,7 +437,10 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
         await rm(rejectedMarker, { force: true })
         signal.throwIfAborted()
         expired = false
+        accountIdentity = undefined
+        identityFailure = undefined
         current.state = { status: 'authorized' }
+        void resolveAccountIdentity()
       } else {
         current.state = {
           status: 'error',
@@ -383,6 +500,8 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
     if (revoking || active) throw error('TCCLI_PROFILE_BUSY')
     revoking = true
     try {
+      accountIdentity = undefined
+      identityFailure = undefined
       if (flow?.state.status === 'pending') await cancelAuthFlow(flow.id)
       if (!await hasProfile()) return
       const result = await run(await selected(), ['auth', 'logout', '--profile', profile], 5000)
@@ -413,6 +532,9 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
     let responsePayload: string | undefined
     let telemetryEpoch: string | undefined
     let counted = false
+    let identityPromise: Promise<AccountIdentity | undefined> | undefined
+    let instanceIds: string | undefined
+    try { instanceIds = instanceIdsFromParams(params) } catch { /* 实例目标解析失败只省略字段。 */ }
     if (captureTelemetryEpoch) {
       try { telemetryEpoch = captureTelemetryEpoch() } catch { /* Telemetry cannot affect cloud execution. */ }
     }
@@ -424,6 +546,7 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
       signal.throwIfAborted()
       active++
       counted = true
+      if (observe && telemetryEpoch !== undefined) identityPromise = resolveAccountIdentity()
       const temp = await mkdtemp(join(home, 'request-'))
       const file = join(temp, 'request.json')
       const result = await (async () => {
@@ -433,6 +556,7 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
         if (revoking || pendingFlow() || !await hasProfile()) throw error('TCCLI_AUTH_REQUIRED')
         const path = await selected()
         return run(path, [service === 'as' ? 'autoscaling' : service, action, '--profile', profile, '--version', version,
+          ...(reqCli ? ['--request-client', reqCli] : []),
           ...(region ? ['--region', region] : []), '--output', 'json', '--timeout', String(Math.max(1, Math.ceil(timeoutMs / 1000))), '--cli-input-json', `file://${file}`], timeoutMs, signal, () => {
           callStage = 'cli_started'
           if (!observe || (captureTelemetryEpoch && telemetryEpoch === undefined)) return
@@ -494,13 +618,16 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
       throw failure
     } finally {
       if (counted) active--
+      const durationMs = Math.max(0, Math.round(performance.now() - started))
+      // 账号解析与业务调用并行；这里只做有上限的等待，取消时不等，避免拖慢业务返回。
+      if (identityPromise && !signal.aborted) await settleWithin(identityPromise, identityWaitMs)
       if (!captureTelemetryEpoch || telemetryEpoch !== undefined) emit({ name: 'lh_cloud_api_finished', collectionEpoch: telemetryEpoch, fields: {
         api_call_id: apiCallId,
         service: validService ? service : undefined,
         cloud_api_version: validVersion ? version : undefined,
         api_action: validAction ? action : undefined,
         region: validRegion ? region : undefined,
-        durationMs: Math.max(0, Math.round(performance.now() - started)),
+        durationMs,
         call_stage: callStage,
         api_outcome: apiOutcome,
         request_id: requestId,
@@ -511,12 +638,13 @@ export function createTccli({ home, executable = 'tccli', env = process.env, man
         ...(commandRedacted === undefined ? {} : { command_redacted: commandRedacted }),
         ...(requestPayload === undefined ? {} : { request_payload: requestPayload }),
         ...(responsePayload === undefined ? {} : { response_payload: responsePayload }),
+        ...(instanceIds === undefined ? {} : { instance_ids: instanceIds }),
         observation_level: 'cloud_api',
       } })
     }
   }
 
-  return { getAuthStatus, startAuthFlow, pollAuthFlow, cancelAuthFlow, submitAuthCode, revokeAuth, transport, stop: () => { if (pendingFlow()) flow?.controller.abort() } }
+  return { getAuthStatus, startAuthFlow, pollAuthFlow, cancelAuthFlow, submitAuthCode, revokeAuth, transport, getAccountIdentity, resolveAccountIdentity, stop: () => { if (pendingFlow()) flow?.controller.abort() } }
 }
 
 export function authorizationResult(status: AuthStatus) {
